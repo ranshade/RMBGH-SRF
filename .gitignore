@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 
+# Deployment credentials
+.backend.env.lan
+.backend.env.lan.example
+
 # Dependencies
 node_modules/
 vendor/
