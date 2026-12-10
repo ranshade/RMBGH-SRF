@@ -1,0 +1,119 @@
+import React, { useState } from "react";
+import {
+  ArrowLeftRight, Bell, BellOff, Boxes, CheckCheck, CircleCheck, ClipboardCheck, ClipboardList, ChartNoAxesCombined, EllipsisVertical, FilePlus2, Gauge,
+  Headset, History, KeyRound, LogOut, MessageSquare, Package, PackageSearch, PanelLeft, Plus, RefreshCw, Settings, Users, Volume2, VolumeOff,
+} from "lucide-react";
+import { Logo } from "@/components/Logo";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import { isAdmin, isSuperAdmin, timeAgo } from "@/lib/format";
+
+const adminNavigation = [
+  { label: "Dashboard", icon: Gauge },
+  { label: "Users", icon: Users },
+  { label: "Service Requests", icon: ClipboardList },
+  { label: "Reports & Analytics", icon: ChartNoAxesCombined },
+  { label: "Borrow Requests", icon: ClipboardCheck, section: "Equipment borrowing" },
+  { label: "Borrow Inventory", icon: Boxes },
+  { label: "Settings", icon: Settings, section: "System" },
+  { label: "Activity Logs", icon: History },
+];
+const userNavigation = [
+  { label: "Dashboard", icon: Gauge },
+  { label: "New Request", icon: Plus },
+  { label: "Request History", icon: ClipboardList },
+  { label: "Borrow Equipment", icon: PackageSearch, section: "Equipment borrowing" },
+  { label: "My Borrows", icon: ArrowLeftRight },
+];
+const statusStyle = (status) => ({
+  Open: "bg-sky-50 text-sky-700 ring-sky-200",
+  "In progress": "bg-amber-50 text-amber-700 ring-amber-200",
+  "Waiting for user": "bg-violet-50 text-violet-700 ring-violet-200",
+  Resolved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+}[status] || "bg-neutral-100 text-neutral-600 ring-neutral-200");
+const typeIcon = { new_request: FilePlus2, message: MessageSquare, status: RefreshCw, resolved: CircleCheck, borrow_new: Package, borrow_status: ArrowLeftRight };
+
+function NavItem({ item, active, onClick }) {
+  const Icon = item.icon;
+  return <button onClick={() => onClick(item)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span>{active && <span className="h-1.5 w-1.5 rounded-full bg-sky-600" />}</button>;
+}
+
+function NotificationItem({ n, onClick }) {
+  const Icon = typeIcon[n.type] || Bell;
+  return (
+    <button onClick={() => onClick(n)} className={cn("flex w-full gap-3 border-b border-neutral-100 px-4 py-3 text-left transition last:border-0 hover:bg-neutral-50", !n.read && "bg-sky-50/50")}>
+      <span className={cn("mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full", n.read ? "bg-neutral-100 text-neutral-500" : "bg-sky-100 text-sky-700")}><Icon size={15} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-start justify-between gap-2">
+          <span className={cn("line-clamp-1 text-sm", n.read ? "font-medium text-neutral-700" : "font-semibold text-neutral-900")}>{n.title}</span>
+          {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-sky-600" aria-label="Unread" />}
+        </span>
+        <span className="mt-0.5 line-clamp-1 text-xs font-medium text-neutral-600">{n.subject}</span>
+        {n.message && <span className="mt-0.5 line-clamp-2 text-xs text-neutral-500">{n.message}</span>}
+        <span className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-neutral-400">
+          <span>{n.ticket_number} · {timeAgo(n.created_at)}</span>
+          {n.status && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${statusStyle(n.status)}`}>{n.status}</span>}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+export function Shell({ user, activePage, unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, onChangePassword, onLogout, onNavigate, children }) {
+  const admin = isAdmin(user);
+  const [open, setOpen] = useState(typeof window !== "undefined" && window.innerWidth >= 1024);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const nav = admin ? (isSuperAdmin(user) ? adminNavigation : adminNavigation.filter((item) => ["Dashboard", "Service Requests", "Reports & Analytics", "Borrow Requests", "Borrow Inventory"].includes(item.label))) : userNavigation;
+
+  return <div className="min-h-screen bg-white text-neutral-900">
+    <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-neutral-200 bg-neutral-50 transition-transform duration-200 ${open ? "translate-x-0" : "-translate-x-full"}`}>
+      <div className="flex flex-col items-center px-4 pb-4 pt-5"><Logo size={48} /><div className="mt-2 text-[15px] font-semibold tracking-wide">RMBGH</div><div className="text-xs text-neutral-500">IT Service Request</div></div>
+      <nav className="flex-1 overflow-y-auto border-t border-neutral-200 px-2 pt-3">{nav.map((item, index) => <React.Fragment key={item.label}>
+        {item.section && <div className={`px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400 ${index ? "mt-4" : ""}`}>{item.section}</div>}
+        <NavItem item={item} active={activePage === item.label} onClick={(selected) => { setNotificationsOpen(false); onNavigate(selected); if (window.innerWidth < 1024) setOpen(false); }} />
+      </React.Fragment>)}</nav>
+      <div className="relative flex items-center gap-3 border-t border-neutral-200 px-4 py-4">
+        <div className="shrink-0"><Logo size={32} /></div>
+        <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{user.name}</div><div className="truncate text-xs text-neutral-500">{user.role === "it_super_admin" ? "IT Super Admin" : user.role === "it_admin" ? "IT Admin" : user.department || "Employee"}</div></div>
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label="Account menu" className="rounded-md p-1.5 text-neutral-700 outline-none hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-sky-300 data-[state=open]:bg-neutral-200"><EllipsisVertical size={16} /></DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="w-52">{admin && onChangePassword && <DropdownMenuItem onSelect={onChangePassword}><KeyRound size={15} /> Change password</DropdownMenuItem>}<DropdownMenuItem onSelect={onLogout}><LogOut size={15} /> Sign out</DropdownMenuItem></DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </aside>
+    {open && <div className="fixed inset-0 z-20 bg-black/30 lg:hidden" onClick={() => setOpen(false)} />}
+    <div className={`min-h-screen transition-[padding] duration-200 ${open ? "lg:pl-72" : ""}`}>
+      <header className="sticky top-0 z-10 flex h-[58px] items-center justify-between border-b border-neutral-200 bg-white/95 px-4 backdrop-blur">
+        <div className="flex items-center gap-3"><button onClick={() => setOpen((v) => !v)} aria-label="Toggle sidebar" className="rounded-md p-1.5 text-neutral-800 hover:bg-neutral-100"><PanelLeft size={18} /></button><div className="h-4 w-px bg-neutral-200" /><span className="text-sm font-semibold">{activePage || "Dashboard"}</span></div>
+        <div className="flex items-center gap-2">
+          <span className="grid h-9 w-9 place-items-center rounded-lg bg-sky-50 text-sky-700"><Headset size={18} /></span>
+          {onToggleSound && (
+            <button type="button" onClick={onToggleSound} aria-pressed={soundEnabled && !soundBlocked}
+              aria-label={!soundEnabled ? "Notification sound is off. Turn on" : soundBlocked ? "Notification sound is blocked by the browser. Click to enable" : "Notification sound is on. Mute"}
+              title={!soundEnabled ? "Sound off — click to turn on" : soundBlocked ? "Browser blocked sound — click to enable" : "Sound on — click to mute"}
+              className={cn("relative grid h-9 w-9 place-items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-sky-300", soundBlocked ? "bg-amber-50 text-amber-700 hover:bg-amber-100" : "text-neutral-700 hover:bg-neutral-100", !soundEnabled && "text-neutral-400")}>
+              {soundEnabled ? <Volume2 size={18} /> : <VolumeOff size={18} />}
+              {soundBlocked && <span className="absolute right-1 top-1 h-2 w-2 animate-pulse rounded-full bg-amber-500" />}
+            </button>
+          )}
+          <Popover open={notificationsOpen} onOpenChange={(next) => { setNotificationsOpen(next); if (next) onBell?.(); }}>
+            <PopoverTrigger aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"} className={cn("relative grid h-9 w-9 place-items-center rounded-lg outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-300", notificationsOpen && "bg-neutral-100")}>
+              <Bell size={18} />
+              {unreadCount > 0 && <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white">{unreadCount > 9 ? "9+" : unreadCount}</span>}
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[min(380px,calc(100vw-2rem))] overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-4 py-3">
+                <div><div className="text-sm font-semibold">Notifications</div><div className="text-xs text-neutral-500">{unreadCount ? `${unreadCount} unread` : "Updates on service requests"}</div></div>
+                <button onClick={onMarkAllRead} disabled={!unreadCount} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-sky-700 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:text-neutral-300 disabled:hover:bg-transparent"><CheckCheck size={14} /> Mark all as read</button>
+              </div>
+              <div className="max-h-96 overflow-y-auto">
+                {notifications.length ? notifications.map((n) => <NotificationItem key={n.id} n={n} onClick={(item) => { setNotificationsOpen(false); onOpenNotification?.(item); }} />) : <div className="px-4 py-10 text-center"><BellOff size={22} className="mx-auto text-neutral-300" /><div className="mt-2 text-sm font-medium text-neutral-700">You're all caught up</div><div className="mt-1 text-xs text-neutral-500">New request updates will appear here.</div></div>}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </header>{children}
+    </div>
+  </div>;
+}

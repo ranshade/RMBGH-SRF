@@ -1,0 +1,275 @@
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { api, getToken, saveToken } from "@/lib/api";
+import { isAdmin, isSuperAdmin } from "@/lib/format";
+import { downloadKpiWorkbook } from "@/lib/exportExcel";
+import { audioState, isSoundEnabled, loudest, playSound, setSoundEnabled, soundForType, subscribeSound, unlockAudio } from "@/lib/sound";
+import { Shell } from "@/components/Shell";
+import { Toast } from "@/components/Toast";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
+import { NewReportModal } from "@/components/NewReportModal";
+import { ReportModal } from "@/components/ReportModal";
+import { Login } from "@/pages/Login";
+import { MyReports } from "@/pages/MyReports";
+import { AdminReports } from "@/pages/AdminReports";
+import { PortalDashboard } from "@/pages/PortalDashboard";
+import { AdminUsers } from "@/pages/AdminUsers";
+import { AdminAnalytics } from "@/pages/AdminAnalytics";
+import { AdminSettings } from "@/pages/AdminSettings";
+import { ActivityLogs } from "@/pages/ActivityLogs";
+import { BorrowCatalog } from "@/pages/BorrowCatalog";
+import { MyBorrows } from "@/pages/MyBorrows";
+import { AdminBorrowRequests } from "@/pages/AdminBorrowRequests";
+import { AdminBorrowItems } from "@/pages/AdminBorrowItems";
+
+const blankFilters = { search: "", status: "", severity: "", assisted: "", from: "", to: "" };
+const POLL_MS = 15000;        // request lists
+const NOTIFY_POLL_MS = 5000;  // notifications (and their sound) are checked more often
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [booting, setBooting] = useState(!!getToken());
+  const [reports, setReports] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [openTicket, setOpenTicket] = useState(null);
+  const [showNew, setShowNew] = useState(false);
+  const [filters, setFilters] = useState(blankFilters);
+  const [toast, setToast] = useState(null);
+  const [activePage, setActivePage] = useState("Dashboard");
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [itStaff, setItStaff] = useState([]); // IT names for the "Assisted by" dropdowns
+  const [passwordDialog, setPasswordDialog] = useState(false); // voluntary "Change password" from the account menu
+  const [borrowFocus, setBorrowFocus] = useState(null); // borrow reference to open after tapping a notification
+  const toastTimer = useRef();
+  const seenNotificationsRef = useRef(null); // null until the first fetch so old items never "ping"
+  const openTicketRef = useRef(null);
+  const admin = isAdmin(user);
+
+  useEffect(() => { openTicketRef.current = openTicket; }, [openTicket]);
+
+  const notify = useCallback((text, type = "success") => {
+    setToast({ text, type });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  /* ---------- notification sound ---------- */
+  const [, rerender] = useReducer((n) => n + 1, 0);
+  useEffect(() => subscribeSound(rerender), []);
+  // Browsers keep audio locked until a gesture. Listen from the very first page load (also covers a reload that auto-logs in).
+  useEffect(() => {
+    const unlock = () => { unlockAudio().then((ok) => { if (ok) off(); }); };
+    const events = ["pointerdown", "keydown", "touchstart"];
+    const off = () => events.forEach((e) => window.removeEventListener(e, unlock));
+    events.forEach((e) => window.addEventListener(e, unlock, { passive: true }));
+    return off;
+  }, []);
+  async function toggleSound() {
+    if (isSoundEnabled() && audioState() !== "running") { if (await unlockAudio()) playSound("request"); return; } // blocked -> this click unlocks it
+    const next = !isSoundEnabled();
+    setSoundEnabled(next);
+    if (next && (await unlockAudio())) playSound("request"); // preview
+  }
+  const soundEnabled = isSoundEnabled();
+  const soundBlocked = soundEnabled && audioState() !== "running";
+
+  useEffect(() => { seenNotificationsRef.current = null; }, [user?.id]);
+
+  /* ---------- data loading ---------- */
+  const loadReports = useCallback(async (quiet = true) => {
+    if (!user || user.must_change_password) return;
+    if (!quiet) setLoading(true);
+    try { const res = await api(admin ? "/admin/reports" : "/reports"); setReports(res.data || []); }
+    catch (e) { if (!quiet) notify(e.message, "error"); }
+    finally { setLoading(false); }
+  }, [user, admin, notify]);
+
+  const loadStaff = useCallback(async () => {
+    if (!user || user.must_change_password || !isAdmin(user)) return;
+    try { const res = await api("/admin/staff"); setItStaff(res.data || []); } catch { /* the dropdown simply stays empty */ }
+  }, [user]);
+  useEffect(() => { loadStaff(); }, [loadStaff]);
+
+  const markRead = useCallback(async (payload) => {
+    try { await api("/notifications/read", { method: "POST", body: JSON.stringify(payload) }); } catch { /* non-blocking */ }
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    if (!user || user.must_change_password) return;
+    try {
+      const res = await api("/notifications");
+      let items = res.data || [];
+      let markedLocally = 0; // unread items we immediately mark read (the server count was taken before that)
+      const seen = seenNotificationsRef.current;
+      if (seen === null) {
+        seenNotificationsRef.current = new Set(items.map((n) => n.id));
+      } else {
+        const fresh = items.filter((n) => !n.read && !seen.has(n.id));
+        items.forEach((n) => seen.add(n.id));
+        // New items for the conversation that is already open count as read immediately.
+        const open = openTicketRef.current;
+        const inOpenChat = fresh.filter((n) => open && n.ticket_number === open);
+        if (inOpenChat.length) {
+          markRead({ ticket_number: open });
+          markedLocally = items.filter((n) => n.ticket_number === open && !n.read).length;
+          items = items.map((n) => (n.ticket_number === open ? { ...n, read: true } : n));
+        }
+        const toAnnounce = fresh.filter((n) => !inOpenChat.includes(n));
+        if (toAnnounce.length) {
+          const played = await playSound(loudest(toAnnounce.map((n) => soundForType(n.type))));
+          const text = toAnnounce.length === 1 ? `${toAnnounce[0].title}: ${toAnnounce[0].subject}` : `${toAnnounce.length} new notifications`;
+          notify(!played && isSoundEnabled() ? `${text} — click the speaker icon to turn on sound.` : text, "success");
+          loadReports(true); // show the new request in the list right away
+        }
+      }
+      setNotifications(items);
+      const listedUnread = items.filter((n) => !n.read).length;
+      setUnreadCount(Math.max(listedUnread, (res.unread_count ?? listedUnread) - markedLocally));
+    } catch { /* notification failures should not block the portal */ }
+  }, [user, notify, markRead, loadReports]);
+
+  const reset = useCallback(() => {
+    saveToken(null); setUser(null); setReports([]); setItStaff([]); setNotifications([]); setUnreadCount(0);
+    setOpenTicket(null); setShowNew(false); setFilters(blankFilters); setActivePage("Dashboard"); setBorrowFocus(null); setPasswordDialog(false);
+  }, []);
+
+  useEffect(() => { if (!getToken()) return; api("/me").then((r) => setUser(r.user)).catch(() => saveToken(null)).finally(() => setBooting(false)); }, []);
+  useEffect(() => { window.addEventListener("auth:expired", reset); return () => window.removeEventListener("auth:expired", reset); }, [reset]);
+  useEffect(() => {
+    if (!user || user.must_change_password) return;
+    loadReports(false); loadNotifications();
+    const auto = () => localStorage.getItem("srp_auto_refresh") !== "false";
+    const lists = setInterval(() => { if (auto()) loadReports(true); }, POLL_MS);
+    const bell = setInterval(() => { if (auto()) loadNotifications(); }, NOTIFY_POLL_MS);
+    const onVisible = () => { if (!document.hidden && auto()) { loadNotifications(); loadReports(true); } }; // catch up the moment the tab is shown again
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { clearInterval(lists); clearInterval(bell); document.removeEventListener("visibilitychange", onVisible); };
+  }, [user, loadReports, loadNotifications]);
+
+  // "(2) RMBGH…" in the browser tab so a new request is noticed even when the tab is in the background.
+  const baseTitle = useRef(null);
+  useEffect(() => {
+    if (baseTitle.current === null) baseTitle.current = document.title;
+    document.title = unreadCount > 0 ? `(${unreadCount}) ${baseTitle.current}` : baseTitle.current;
+  }, [unreadCount]);
+
+  /* ---------- auth ---------- */
+  const enter = (res) => { saveToken(res.token); setUser(res.user); setActivePage("Dashboard"); };
+  async function login(credentials) { try { enter(await api("/login", { method: "POST", body: JSON.stringify(credentials) })); } catch (e) { notify(e.message, "error"); } }
+  async function register(form) { try { return await api("/register", { method: "POST", body: JSON.stringify(form) }); } catch (e) { notify(e.message, "error"); return null; } }
+  async function changePassword(payload) {
+    const res = await api("/change-password", { method: "POST", body: JSON.stringify(payload) }); // throws -> shown inside the dialog
+    setUser(res.user); setPasswordDialog(false);
+    notify("Password changed. Other devices were signed out.");
+  }
+  async function logout() { try { await api("/logout", { method: "POST" }); } catch { /* ignore */ } reset(); }
+
+  /* ---------- requests ---------- */
+  const patchReport = (updated) => setReports((prev) => prev.map((r) => (r.ticket_number === updated.ticket_number ? updated : r)));
+  const current = reports.find((r) => r.ticket_number === openTicket);
+
+  async function openReport(ticket) {
+    setOpenTicket(ticket);
+    // Opening a request marks its notifications as read (server does it too); update the bell right away.
+    setNotifications((prev) => prev.map((n) => (n.ticket_number === ticket ? { ...n, read: true } : n)));
+    setUnreadCount((count) => Math.max(0, count - notifications.filter((n) => n.ticket_number === ticket && !n.read).length));
+    try {
+      const res = await api(`/reports/${encodeURIComponent(ticket)}`);
+      setReports((prev) => (prev.some((r) => r.ticket_number === ticket) ? prev.map((r) => (r.ticket_number === ticket ? res.data : r)) : [res.data, ...prev]));
+    } catch { /* list already has the request; modal will still open */ }
+    loadNotifications();
+  }
+  async function submitReport(formData) {
+    try {
+      const res = await api("/reports", { method: "POST", body: formData });
+      setReports((prev) => [res.data, ...prev]); setShowNew(false); setActivePage("Request History"); setOpenTicket(res.data.ticket_number);
+      notify("Service request submitted — thank you!"); loadNotifications(); return true;
+    } catch (e) { notify(e.message, "error"); return false; }
+  }
+  async function sendMessage(message) {
+    try { const res = await api(`/reports/${encodeURIComponent(openTicket)}/messages`, { method: "POST", body: JSON.stringify({ message }) }); patchReport(res.data); loadNotifications(); return true; }
+    catch (e) { notify(e.message, "error"); return false; }
+  }
+  async function resolve() {
+    try { const res = await api(`/reports/${encodeURIComponent(openTicket)}/resolve`, { method: "POST" }); patchReport(res.data); notify("Marked as resolved."); loadNotifications(); }
+    catch (e) { notify(e.message, "error"); }
+  }
+  async function patchRequest(ticket, body) {
+    const res = await api(`/admin/reports/${encodeURIComponent(ticket)}`, { method: "PATCH", body: JSON.stringify(body) });
+    patchReport(res.data);
+    return res.data;
+  }
+  async function setStatus(status, steps) {
+    try { await patchRequest(openTicket, steps === undefined ? { status } : { status, troubleshooting_steps: steps }); notify("Status updated."); loadNotifications(); }
+    catch (e) { notify(e.message, "error"); }
+  }
+  async function saveSteps(text) {
+    try { await patchRequest(openTicket, { troubleshooting_steps: text }); notify("Troubleshooting steps saved."); return true; }
+    catch (e) { notify(e.message, "error"); return false; }
+  }
+  async function assignStaff(ticket, staffId) {
+    try { await patchRequest(ticket, { assisted_by: staffId }); notify(staffId ? "Assisting IT updated." : "Assisting IT cleared."); }
+    catch (e) { notify(e.message, "error"); }
+  }
+  /** Bell click: service requests open their chat; borrow notifications jump to the borrow page. */
+  async function openNotification(n) {
+    if (n.kind !== "borrow") { openReport(n.ticket_number); return; }
+    setNotifications((prev) => prev.map((x) => (x.ticket_number === n.ticket_number ? { ...x, read: true } : x)));
+    setUnreadCount((count) => Math.max(0, count - notifications.filter((x) => x.ticket_number === n.ticket_number && !x.read).length));
+    setBorrowFocus(n.ticket_number); setActivePage(admin ? "Borrow Requests" : "My Borrows");
+    await markRead({ ticket_number: n.ticket_number }); loadNotifications();
+  }
+  async function markAllRead() {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true }))); setUnreadCount(0);
+    await markRead({ all: true }); loadNotifications();
+  }
+
+  const filtered = useMemo(() => {
+    const q = filters.search.trim().toLowerCase();
+    const dateRangeValid = !(filters.from && filters.to && filters.from > filters.to); // an inverted range is ignored (the page shows an error)
+    return reports.filter((r) => {
+      const day = (r.created_at || "").slice(0, 10);
+      return (!q || `${r.ticket_number} ${r.title} ${r.reporter} ${r.department}`.toLowerCase().includes(q))
+        && (!filters.status || r.status === filters.status)
+        && (!filters.severity || r.severity === filters.severity)
+        && (!filters.assisted || (filters.assisted === "none" ? !r.assisted_by_id : String(r.assisted_by_id) === filters.assisted))
+        && (!dateRangeValid || ((!filters.from || day >= filters.from) && (!filters.to || day <= filters.to)));
+    });
+  }, [reports, filters]);
+
+  const navigate = (item) => { const label = typeof item === "string" ? item : item.label; if (label === "New Request") { setShowNew(true); return; } if (label === "Service Requests") loadStaff(); setActivePage(label); };
+
+  if (booting) return null;
+  if (!user) return <><Login onSignIn={login} onRegister={register} onEnter={enter} /><Toast toast={toast} /></>;
+  // Signed in with an admin-issued temporary password: nothing else is usable until a new password is set.
+  if (user.must_change_password) return <><div className="min-h-screen bg-slate-50" /><ChangePasswordDialog force onSubmit={changePassword} onSignOut={logout} /><Toast toast={toast} /></>;
+
+  const stamp = () => new Date().toISOString().slice(0, 10);
+  /** Excel report (.xlsx): KPI Summary, IT Performance and the request list. */
+  async function exportReport(rows, title, periodLabel, filename) {
+    if (!rows.length) { notify("No requests to export.", "error"); return; }
+    try { await downloadKpiWorkbook({ rows, title, periodLabel }, filename); notify("Excel report downloaded."); }
+    catch (e) { notify(`Could not create the Excel file. ${e.message || ""}`.trim(), "error"); }
+  }
+  let content;
+  if (activePage === "Dashboard") content = <PortalDashboard user={user} reports={reports} admin={admin} onNavigate={navigate} onOpen={openReport} />;
+  else if (!admin && activePage === "Request History") content = <MyReports reports={reports} loading={loading} onOpen={openReport} />;
+  else if (isSuperAdmin(user) && activePage === "Users") content = <AdminUsers notify={notify} currentUser={user} />;
+  else if (admin && activePage === "Service Requests") content = <AdminReports reports={filtered} total={reports.length} filters={filters} setFilters={setFilters} staff={itStaff} canAssign={isSuperAdmin(user)} onAssign={assignStaff} onOpen={openReport} onGenerate={() => exportReport(filtered, "RMBGH SERVICE REQUESTS REPORT", `Filtered view: ${filtered.length} of ${reports.length} requests`, `service-requests-${stamp()}.xlsx`)} />;
+  else if (admin && activePage === "Reports & Analytics") content = <AdminAnalytics reports={reports} onGenerate={(rows, periodLabel) => exportReport(rows, "RMBGH REPORTS & ANALYTICS", periodLabel, `reports-analytics-${stamp()}.xlsx`)} />;
+  else if (!admin && activePage === "Borrow Equipment") content = <BorrowCatalog notify={notify} onSubmitted={() => setActivePage("My Borrows")} />;
+  else if (!admin && activePage === "My Borrows") content = <MyBorrows notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
+  else if (admin && activePage === "Borrow Requests") content = <AdminBorrowRequests notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
+  else if (admin && activePage === "Borrow Inventory") content = <AdminBorrowItems notify={notify} />;
+  else if (isSuperAdmin(user) && activePage === "Settings") content = <AdminSettings notify={notify} />;
+  else if (isSuperAdmin(user) && activePage === "Activity Logs") content = <ActivityLogs notify={notify} />;
+  else content = <MyReports reports={reports} loading={loading} onOpen={openReport} />;
+
+  return <>
+    <Shell user={user} activePage={activePage} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
+    {passwordDialog && <ChangePasswordDialog onClose={() => setPasswordDialog(false)} onSubmit={changePassword} />}
+    {showNew && <NewReportModal user={user} onClose={() => setShowNew(false)} onSubmit={submitReport} />}
+    {current && <ReportModal report={current} admin={admin} user={user} staff={itStaff} canAssign={isSuperAdmin(user)} onAssign={assignStaff} onSaveSteps={saveSteps} onClose={() => setOpenTicket(null)} onSend={sendMessage} onResolve={resolve} onStatus={setStatus} />}
+    <Toast toast={toast} />
+  </>;
+}

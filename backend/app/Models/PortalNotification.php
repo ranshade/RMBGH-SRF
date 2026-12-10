@@ -1,0 +1,29 @@
+<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+
+class PortalNotification extends Model {
+    protected $table = 'portal_notifications';
+    protected $fillable = ['user_id','service_request_id','borrow_request_id','type','title','body','read_at'];
+    protected function casts(): array { return ['read_at'=>'datetime']; }
+    public function serviceRequest() { return $this->belongsTo(ServiceRequest::class); }
+    public function borrowRequest() { return $this->belongsTo(BorrowRequest::class); }
+
+    /** Notify one user about a ServiceRequest or a BorrowRequest. */
+    public static function toUser(?int $userId, ServiceRequest|BorrowRequest $subject, string $type, string $title, ?string $body = null): void {
+        if (!$userId) return;
+        static::create([
+            'user_id'=>$userId,
+            'service_request_id'=>$subject instanceof ServiceRequest ? $subject->id : null,
+            'borrow_request_id'=>$subject instanceof BorrowRequest ? $subject->id : null,
+            'type'=>$type,'title'=>$title,'body'=>$body ? mb_strimwidth($body, 0, 160, '…') : null,
+        ]);
+    }
+
+    /** Notify every active IT Admin / Super Admin, except the person who caused the event. */
+    public static function toItStaff(ServiceRequest|BorrowRequest $subject, string $type, string $title, ?string $body = null, ?int $exceptUserId = null): void {
+        User::whereIn('role', ['it_admin','it_super_admin'])->where('is_active', true)
+            ->when($exceptUserId, fn($q) => $q->where('id', '!=', $exceptUserId))
+            ->pluck('id')->each(fn($id) => static::toUser($id, $subject, $type, $title, $body));
+    }
+}

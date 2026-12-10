@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #2e3192; /* RMBGH logo blue */
+  --color-brand-dark: #24276f;
+  --font-sans: Poppins, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root { font-family: var(--font-sans); color: #0f172a; background: #f8fbff; font-synthesis: none; text-rendering: optimizeLegibility; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: #f8fbff; }
+
+/* Shared page frame: every module uses the same full-width canvas and gutters. */
+.page-shell { width: 100%; max-width: none; margin: 0; padding: 18px 20px 48px; }
+@media (max-width: 640px) { .page-shell { padding: 12px 12px 32px; } }
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; }
+.scrollbar-thin { scrollbar-width: thin; scrollbar-color: #d4d4d8 transparent; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.pop-in { animation: pop-in .16s ease-out; }
+.toast-in { animation: toast-in .2s ease-out; }
+
+/* ---- shadcn-style open/close animations for Radix layers (keyed on data-state) ---- */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes dialog-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes dialog-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.96); } }
+@keyframes layer-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes layer-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.anim-overlay[data-state="open"] { animation: fade-in .15s ease-out; }
+.anim-overlay[data-state="closed"] { animation: fade-out .12s ease-in; }
+.anim-dialog[data-state="open"] { animation: dialog-in .18s ease-out; }
+.anim-dialog[data-state="closed"] { animation: dialog-out .12s ease-in; }
+.anim-pop[data-state="open"] { animation: layer-in .14s ease-out; }
+.anim-pop[data-state="closed"] { animation: layer-out .1s ease-in; }
+@media (prefers-reduced-motion: reduce) { .anim-overlay, .anim-dialog, .anim-pop { animation: none !important; } }
+
+/* ---- chart palette (used by components/ui/chart.jsx via var(--chart-N)) ---- */
+:root {
+  --chart-1: #0284c7; /* sky */
+  --chart-2: #10b981; /* emerald */
+  --chart-3: #f59e0b; /* amber */
+  --chart-4: #8b5cf6; /* violet */
+  --chart-5: #f43f5e; /* rose */
+  --chart-6: #94a3b8; /* slate */
+}
