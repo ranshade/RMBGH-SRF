@@ -16,8 +16,14 @@ dist/
 build/
 
 # Laravel
-storage/logs/*
-bootstrap/cache/*.php
+backend/storage/logs/*
+backend/bootstrap/cache/*.php
+
+# Laravel runtime files
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/storage/framework/testing/*
 
 # Logs
 *.log
