@@ -141,6 +141,7 @@ class ServiceRequestController extends Controller {
             'status'=>['sometimes','required',Rule::in(self::STATUSES)],
             'troubleshooting_steps'=>['sometimes','nullable','string','max:5000'],
             'assisted_by'=>['sometimes','nullable','integer'],
+            'assisted_by_name'=>['sometimes','nullable',Rule::in(ItEmployees::NAMES)],
         ]);
         if (!$data) return response()->json(['message'=>'Nothing to update.'],422);
 
@@ -154,7 +155,9 @@ class ServiceRequestController extends Controller {
         $changed = isset($data['status']) && $serviceRequest->status !== $data['status'];
         if (isset($data['status'])) { $update['status']=$data['status']; $update['resolved_at']=$data['status']==='Resolved' ? ($serviceRequest->resolved_at ?? now()) : null; }
         if (array_key_exists('troubleshooting_steps',$data)) $update['troubleshooting_steps']=$data['troubleshooting_steps'];
-        if (array_key_exists('assisted_by',$data)) {
+        if (array_key_exists('assisted_by_name',$data)) {
+            $update['assisted_by']=null; $update['assisted_by_name']=$data['assisted_by_name'];
+        } elseif (array_key_exists('assisted_by',$data)) {
             if ($data['assisted_by'] === null) { $update['assisted_by']=null; $update['assisted_by_name']=null; }
             else {
                 $person = User::whereIn('role',['it_admin','it_super_admin'])->where('is_active',true)->find($data['assisted_by']);
@@ -172,7 +175,7 @@ class ServiceRequestController extends Controller {
             ActivityLog::record($staff, 'Changed request status to '.$newStatus, $serviceRequest->ticket_number);
         }
         if (array_key_exists('troubleshooting_steps',$data)) ActivityLog::record($staff, 'Updated troubleshooting steps', $serviceRequest->ticket_number);
-        if (array_key_exists('assisted_by',$data)) ActivityLog::record($staff, $update['assisted_by_name'] ? 'Set assisting IT to '.$update['assisted_by_name'] : 'Cleared assisting IT', $serviceRequest->ticket_number);
+        if (array_key_exists('assisted_by',$data) || array_key_exists('assisted_by_name',$data)) ActivityLog::record($staff, $update['assisted_by_name'] ? 'Set assisting IT to '.$update['assisted_by_name'] : 'Cleared assisting IT', $serviceRequest->ticket_number);
         return response()->json(['data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy','proofs']))]);
     }
 
