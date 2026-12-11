@@ -47,7 +47,7 @@ php artisan config:cache && php artisan route:cache
 
 ### Option A — Mabilis (artisan serve)
 ```bash
-php artisan serve --host=0.0.0.0 --port=8000
+php artisan serve --host=0.0.0.0 --port=8001
 ```
 Buksan sa ibang PC: `http://192.168.1.50:8000`
 - ⚠️ **Sa Windows, single-threaded ang `php artisan serve`** (hindi gumagana ang `PHP_CLI_SERVER_WORKERS` doon — sa Linux/macOS lang). Kung marami ang sabay-sabay na user, gamitin ang **Option B (Apache/XAMPP/Laragon)**.

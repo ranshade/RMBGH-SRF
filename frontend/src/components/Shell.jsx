@@ -1,18 +1,21 @@
 import React, { useState } from "react";
 import {
   ArrowLeftRight, Bell, BellOff, Boxes, CheckCheck, CircleCheck, ClipboardCheck, ClipboardList, ChartNoAxesCombined, EllipsisVertical, FilePlus2, Gauge,
-  Headset, History, KeyRound, LogOut, MessageSquare, Package, PackageSearch, PanelLeft, Plus, RefreshCw, Settings, Users, Volume2, VolumeOff,
+  Headset, History, KeyRound, LogOut, MessageSquare, Package, PackageSearch, PanelLeft, Plus, RefreshCw, Settings, UserRound, Users, Volume2, VolumeOff,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { isAdmin, isSuperAdmin, timeAgo } from "@/lib/format";
+import { IT_EMPLOYEES } from "@/lib/itEmployees";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const adminNavigation = [
   { label: "Dashboard", icon: Gauge },
   { label: "Users", icon: Users },
   { label: "Service Requests", icon: ClipboardList },
+  { label: "Resolved Requests", icon: CircleCheck },
   { label: "Reports & Analytics", icon: ChartNoAxesCombined },
   { label: "Borrow Requests", icon: ClipboardCheck, section: "Equipment borrowing" },
   { label: "Borrow Inventory", icon: Boxes },
@@ -36,7 +39,7 @@ const typeIcon = { new_request: FilePlus2, message: MessageSquare, status: Refre
 
 function NavItem({ item, active, onClick }) {
   const Icon = item.icon;
-  return <button onClick={() => onClick(item)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span>{active && <span className="h-1.5 w-1.5 rounded-full bg-sky-600" />}</button>;
+  return <button onClick={() => onClick(item)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span>{active && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}</button>;
 }
 
 function NotificationItem({ n, onClick }) {
@@ -47,7 +50,7 @@ function NotificationItem({ n, onClick }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-start justify-between gap-2">
           <span className={cn("line-clamp-1 text-sm", n.read ? "font-medium text-neutral-700" : "font-semibold text-neutral-900")}>{n.title}</span>
-          {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-sky-600" aria-label="Unread" />}
+          {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="Unread" />}
         </span>
         <span className="mt-0.5 line-clamp-1 text-xs font-medium text-neutral-600">{n.subject}</span>
         {n.message && <span className="mt-0.5 line-clamp-2 text-xs text-neutral-500">{n.message}</span>}
@@ -60,11 +63,11 @@ function NotificationItem({ n, onClick }) {
   );
 }
 
-export function Shell({ user, activePage, unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, onChangePassword, onLogout, onNavigate, children }) {
+export function Shell({ user, activePage, unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, actingAs = "", onActingAs, onChangePassword, onLogout, onNavigate, children }) {
   const admin = isAdmin(user);
   const [open, setOpen] = useState(typeof window !== "undefined" && window.innerWidth >= 1024);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const nav = admin ? (isSuperAdmin(user) ? adminNavigation : adminNavigation.filter((item) => ["Dashboard", "Service Requests", "Reports & Analytics", "Borrow Requests", "Borrow Inventory"].includes(item.label))) : userNavigation;
+  const nav = admin ? (isSuperAdmin(user) ? adminNavigation : adminNavigation.filter((item) => ["Dashboard", "Service Requests", "Resolved Requests", "Reports & Analytics", "Borrow Requests", "Borrow Inventory"].includes(item.label))) : userNavigation;
 
   return <div className="min-h-screen bg-white text-neutral-900">
     <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-neutral-200 bg-neutral-50 transition-transform duration-200 ${open ? "translate-x-0" : "-translate-x-full"}`}>
@@ -74,10 +77,10 @@ export function Shell({ user, activePage, unreadCount = 0, notifications = [], o
         <NavItem item={item} active={activePage === item.label} onClick={(selected) => { setNotificationsOpen(false); onNavigate(selected); if (window.innerWidth < 1024) setOpen(false); }} />
       </React.Fragment>)}</nav>
       <div className="relative flex items-center gap-3 border-t border-neutral-200 px-4 py-4">
-        <div className="shrink-0"><Logo size={32} /></div>
+        <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand/10 text-brand"><UserRound size={18} /></span>
         <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{user.name}</div><div className="truncate text-xs text-neutral-500">{user.role === "it_super_admin" ? "IT Super Admin" : user.role === "it_admin" ? "IT Admin" : user.department || "Employee"}</div></div>
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label="Account menu" className="rounded-md p-1.5 text-neutral-700 outline-none hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-sky-300 data-[state=open]:bg-neutral-200"><EllipsisVertical size={16} /></DropdownMenuTrigger>
+          <DropdownMenuTrigger aria-label="Account menu" className="rounded-md p-1.5 text-neutral-700 outline-none hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-brand/40 data-[state=open]:bg-neutral-200"><EllipsisVertical size={16} /></DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-52">{admin && onChangePassword && <DropdownMenuItem onSelect={onChangePassword}><KeyRound size={15} /> Change password</DropdownMenuItem>}<DropdownMenuItem onSelect={onLogout}><LogOut size={15} /> Sign out</DropdownMenuItem></DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -87,6 +90,17 @@ export function Shell({ user, activePage, unreadCount = 0, notifications = [], o
       <header className="sticky top-0 z-10 flex h-[58px] items-center justify-between border-b border-neutral-200 bg-white/95 px-4 backdrop-blur">
         <div className="flex items-center gap-3"><button onClick={() => setOpen((v) => !v)} aria-label="Toggle sidebar" className="rounded-md p-1.5 text-neutral-800 hover:bg-neutral-100"><PanelLeft size={18} /></button><div className="h-4 w-px bg-neutral-200" /><span className="text-sm font-semibold">{activePage || "Dashboard"}</span></div>
         <div className="flex items-center gap-2">
+          {isSuperAdmin(user) && onActingAs && (
+            <Select value={actingAs || undefined} onValueChange={onActingAs}>
+              <SelectTrigger aria-label="IT employee using this account" title="Pick your name so the report credits you"
+                className={cn("h-9 w-auto min-w-[190px] gap-2 rounded-lg text-xs font-medium shadow-none", actingAs ? "border-sky-200 bg-sky-50 text-sky-800" : "border-amber-300 bg-amber-50 text-amber-800")}>
+                <SelectValue placeholder="Select your name" />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {IT_EMPLOYEES.map((n) => <SelectItem key={n} value={n} className="text-xs">{n}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-sky-50 text-sky-700"><Headset size={18} /></span>
           {onToggleSound && (
             <button type="button" onClick={onToggleSound} aria-pressed={soundEnabled && !soundBlocked}

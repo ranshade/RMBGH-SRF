@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { api, getToken, saveToken } from "@/lib/api";
-import { isAdmin, isSuperAdmin } from "@/lib/format";
-import { downloadKpiWorkbook } from "@/lib/exportExcel";
+import { downloadExcel, isAdmin, isSuperAdmin } from "@/lib/format";
+import { backgroundInterval } from "@/lib/ticker";
+import { tabAlert } from "@/lib/tabAlert";
+import { getActingEmployee, saveActingEmployee } from "@/lib/itEmployees";
 import { audioState, isSoundEnabled, loudest, playSound, setSoundEnabled, soundForType, subscribeSound, unlockAudio } from "@/lib/sound";
 import { Shell } from "@/components/Shell";
 import { Toast } from "@/components/Toast";
@@ -21,7 +23,7 @@ import { MyBorrows } from "@/pages/MyBorrows";
 import { AdminBorrowRequests } from "@/pages/AdminBorrowRequests";
 import { AdminBorrowItems } from "@/pages/AdminBorrowItems";
 
-const blankFilters = { search: "", status: "", severity: "", assisted: "", from: "", to: "" };
+const blankFilters = { search: "", status: "", severity: "", from: "", to: "" };
 const POLL_MS = 15000;        // request lists
 const NOTIFY_POLL_MS = 5000;  // notifications (and their sound) are checked more often
 
@@ -37,7 +39,6 @@ export default function App() {
   const [activePage, setActivePage] = useState("Dashboard");
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [itStaff, setItStaff] = useState([]); // IT names for the "Assisted by" dropdowns
   const [passwordDialog, setPasswordDialog] = useState(false); // voluntary "Change password" from the account menu
   const [borrowFocus, setBorrowFocus] = useState(null); // borrow reference to open after tapping a notification
   const toastTimer = useRef();
@@ -53,6 +54,9 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), 3500);
   }, []);
 
+  // Shared Super Admin account: which IT employee is using it right now (sent with every request, credited in reports).
+  const [actingAs, setActingAs] = useState(getActingEmployee);
+  const chooseActingAs = (name) => { saveActingEmployee(name); setActingAs(name); notify(`Working as ${name}.`); };
   /* ---------- notification sound ---------- */
   const [, rerender] = useReducer((n) => n + 1, 0);
   useEffect(() => subscribeSound(rerender), []);
@@ -84,12 +88,6 @@ export default function App() {
     finally { setLoading(false); }
   }, [user, admin, notify]);
 
-  const loadStaff = useCallback(async () => {
-    if (!user || user.must_change_password || !isAdmin(user)) return;
-    try { const res = await api("/admin/staff"); setItStaff(res.data || []); } catch { /* the dropdown simply stays empty */ }
-  }, [user]);
-  useEffect(() => { loadStaff(); }, [loadStaff]);
-
   const markRead = useCallback(async (payload) => {
     try { await api("/notifications/read", { method: "POST", body: JSON.stringify(payload) }); } catch { /* non-blocking */ }
   }, []);
@@ -116,6 +114,8 @@ export default function App() {
         }
         const toAnnounce = fresh.filter((n) => !inOpenChat.includes(n));
         if (toAnnounce.length) {
+          // Not looking at the portal right now: blink the browser tab logo and title as well as playing the sound.
+          if (document.hidden || !document.hasFocus()) tabAlert.start(toAnnounce.length === 1 ? toAnnounce[0].title : `${toAnnounce.length} new notifications`);
           const played = await playSound(loudest(toAnnounce.map((n) => soundForType(n.type))));
           const text = toAnnounce.length === 1 ? `${toAnnounce[0].title}: ${toAnnounce[0].subject}` : `${toAnnounce.length} new notifications`;
           notify(!played && isSoundEnabled() ? `${text} — click the speaker icon to turn on sound.` : text, "success");
@@ -129,7 +129,7 @@ export default function App() {
   }, [user, notify, markRead, loadReports]);
 
   const reset = useCallback(() => {
-    saveToken(null); setUser(null); setReports([]); setItStaff([]); setNotifications([]); setUnreadCount(0);
+    saveToken(null); saveActingEmployee(null); setActingAs(""); setUser(null); setReports([]); setNotifications([]); setUnreadCount(0);
     setOpenTicket(null); setShowNew(false); setFilters(blankFilters); setActivePage("Dashboard"); setBorrowFocus(null); setPasswordDialog(false);
   }, []);
 
@@ -139,18 +139,21 @@ export default function App() {
     if (!user || user.must_change_password) return;
     loadReports(false); loadNotifications();
     const auto = () => localStorage.getItem("srp_auto_refresh") !== "false";
-    const lists = setInterval(() => { if (auto()) loadReports(true); }, POLL_MS);
-    const bell = setInterval(() => { if (auto()) loadNotifications(); }, NOTIFY_POLL_MS);
-    const onVisible = () => { if (!document.hidden && auto()) { loadNotifications(); loadReports(true); } }; // catch up the moment the tab is shown again
+    const stopLists = backgroundInterval(() => { if (auto()) loadReports(true); }, POLL_MS);
+    const stopBell = backgroundInterval(() => { if (auto()) loadNotifications(); }, NOTIFY_POLL_MS);
+    const onVisible = () => { if (!document.hidden) tabAlert.stop(); if (!document.hidden && auto()) { loadNotifications(); loadReports(true); } }; // catch up the moment the tab is shown again
     document.addEventListener("visibilitychange", onVisible);
-    return () => { clearInterval(lists); clearInterval(bell); document.removeEventListener("visibilitychange", onVisible); };
+    const onFocus = () => tabAlert.stop();
+    window.addEventListener("focus", onFocus);
+    return () => { stopLists(); stopBell(); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onFocus); tabAlert.stop(); };
   }, [user, loadReports, loadNotifications]);
 
   // "(2) RMBGH…" in the browser tab so a new request is noticed even when the tab is in the background.
   const baseTitle = useRef(null);
   useEffect(() => {
     if (baseTitle.current === null) baseTitle.current = document.title;
-    document.title = unreadCount > 0 ? `(${unreadCount}) ${baseTitle.current}` : baseTitle.current;
+    tabAlert.setRestTitle(unreadCount > 0 ? `(${unreadCount}) ${baseTitle.current}` : baseTitle.current);
+    if (unreadCount === 0) tabAlert.stop();
   }, [unreadCount]);
 
   /* ---------- auth ---------- */
@@ -168,7 +171,28 @@ export default function App() {
   const patchReport = (updated) => setReports((prev) => prev.map((r) => (r.ticket_number === updated.ticket_number ? updated : r)));
   const current = reports.find((r) => r.ticket_number === openTicket);
 
+  // Tell the server the open chat has been looked at, so the other side sees 'Seen'.
+  const seenBusy = useRef(false);
+  async function markSeen() {
+    if (seenBusy.current || !openTicket) return;
+    seenBusy.current = true;
+    try { const res = await api(`/reports/${encodeURIComponent(openTicket)}/seen`, { method: "POST" }); patchReport(res.data); }
+    catch { /* retried on the next refresh */ }
+    finally { seenBusy.current = false; }
+  }
+  // While a chat is open and on screen, refresh it every few seconds so new messages and 'Seen' appear quickly.
+  useEffect(() => {
+    if (!openTicket || !user) return;
+    const refresh = async () => {
+      if (document.hidden) return;
+      try { const res = await api(`/reports/${encodeURIComponent(openTicket)}`); patchReport(res.data); } catch { /* ignore */ }
+    };
+    const stop = backgroundInterval(refresh, 3000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { stop(); document.removeEventListener("visibilitychange", refresh); };
+  }, [openTicket, user]);
   async function openReport(ticket) {
+    if (isSuperAdmin(user) && !getActingEmployee()) notify("Select your name at the top so the report credits you.", "error");
     setOpenTicket(ticket);
     // Opening a request marks its notifications as read (server does it too); update the bell right away.
     setNotifications((prev) => prev.map((n) => (n.ticket_number === ticket ? { ...n, read: true } : n)));
@@ -194,22 +218,14 @@ export default function App() {
     try { const res = await api(`/reports/${encodeURIComponent(openTicket)}/resolve`, { method: "POST" }); patchReport(res.data); notify("Marked as resolved."); loadNotifications(); }
     catch (e) { notify(e.message, "error"); }
   }
-  async function patchRequest(ticket, body) {
-    const res = await api(`/admin/reports/${encodeURIComponent(ticket)}`, { method: "PATCH", body: JSON.stringify(body) });
-    patchReport(res.data);
-    return res.data;
-  }
-  async function setStatus(status, steps) {
-    try { await patchRequest(openTicket, steps === undefined ? { status } : { status, troubleshooting_steps: steps }); notify("Status updated."); loadNotifications(); }
+  async function setStatus(status) {
+    try { const res = await api(`/admin/reports/${encodeURIComponent(openTicket)}`, { method: "PATCH", body: JSON.stringify({ status }) }); patchReport(res.data); notify("Status updated."); loadNotifications(); }
     catch (e) { notify(e.message, "error"); }
   }
-  async function saveSteps(text) {
-    try { await patchRequest(openTicket, { troubleshooting_steps: text }); notify("Troubleshooting steps saved."); return true; }
+  /** IT staff: save troubleshooting steps, or (Super Admin) pick which IT staff member assisted. */
+  async function updateReport(ticket, patch, message = "Saved.") {
+    try { const res = await api(`/admin/reports/${encodeURIComponent(ticket)}`, { method: "PATCH", body: JSON.stringify(patch) }); patchReport(res.data); notify(message); return true; }
     catch (e) { notify(e.message, "error"); return false; }
-  }
-  async function assignStaff(ticket, staffId) {
-    try { await patchRequest(ticket, { assisted_by: staffId }); notify(staffId ? "Assisting IT updated." : "Assisting IT cleared."); }
-    catch (e) { notify(e.message, "error"); }
   }
   /** Bell click: service requests open their chat; borrow notifications jump to the borrow page. */
   async function openNotification(n) {
@@ -232,12 +248,14 @@ export default function App() {
       return (!q || `${r.ticket_number} ${r.title} ${r.reporter} ${r.department}`.toLowerCase().includes(q))
         && (!filters.status || r.status === filters.status)
         && (!filters.severity || r.severity === filters.severity)
-        && (!filters.assisted || (filters.assisted === "none" ? !r.assisted_by_id : String(r.assisted_by_id) === filters.assisted))
         && (!dateRangeValid || ((!filters.from || day >= filters.from) && (!filters.to || day <= filters.to)));
     });
   }, [reports, filters]);
+  // Resolved requests live on their own page so the Service Requests list only shows work in progress.
+  const activeRequests = useMemo(() => filtered.filter((r) => r.status !== "Resolved"), [filtered]);
+  const resolvedRequests = useMemo(() => filtered.filter((r) => r.status === "Resolved"), [filtered]);
 
-  const navigate = (item) => { const label = typeof item === "string" ? item : item.label; if (label === "New Request") { setShowNew(true); return; } if (label === "Service Requests") loadStaff(); setActivePage(label); };
+  const navigate = (item) => { const label = typeof item === "string" ? item : item.label; if (label === "New Request") { setShowNew(true); return; } setActivePage(label); };
 
   if (booting) return null;
   if (!user) return <><Login onSignIn={login} onRegister={register} onEnter={enter} /><Toast toast={toast} /></>;
@@ -245,18 +263,13 @@ export default function App() {
   if (user.must_change_password) return <><div className="min-h-screen bg-slate-50" /><ChangePasswordDialog force onSubmit={changePassword} onSignOut={logout} /><Toast toast={toast} /></>;
 
   const stamp = () => new Date().toISOString().slice(0, 10);
-  /** Excel report (.xlsx): KPI Summary, IT Performance and the request list. */
-  async function exportReport(rows, title, periodLabel, filename) {
-    if (!rows.length) { notify("No requests to export.", "error"); return; }
-    try { await downloadKpiWorkbook({ rows, title, periodLabel }, filename); notify("Excel report downloaded."); }
-    catch (e) { notify(`Could not create the Excel file. ${e.message || ""}`.trim(), "error"); }
-  }
   let content;
   if (activePage === "Dashboard") content = <PortalDashboard user={user} reports={reports} admin={admin} onNavigate={navigate} onOpen={openReport} />;
   else if (!admin && activePage === "Request History") content = <MyReports reports={reports} loading={loading} onOpen={openReport} />;
   else if (isSuperAdmin(user) && activePage === "Users") content = <AdminUsers notify={notify} currentUser={user} />;
-  else if (admin && activePage === "Service Requests") content = <AdminReports reports={filtered} total={reports.length} filters={filters} setFilters={setFilters} staff={itStaff} canAssign={isSuperAdmin(user)} onAssign={assignStaff} onOpen={openReport} onGenerate={() => exportReport(filtered, "RMBGH SERVICE REQUESTS REPORT", `Filtered view: ${filtered.length} of ${reports.length} requests`, `service-requests-${stamp()}.xlsx`)} />;
-  else if (admin && activePage === "Reports & Analytics") content = <AdminAnalytics reports={reports} onGenerate={(rows, periodLabel) => exportReport(rows, "RMBGH REPORTS & ANALYTICS", periodLabel, `reports-analytics-${stamp()}.xlsx`)} />;
+  else if (admin && activePage === "Service Requests") content = <AdminReports reports={activeRequests} total={reports.filter((r) => r.status !== "Resolved").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (activeRequests.length ? downloadExcel(activeRequests, `service-requests-${stamp()}.xls`, "RMBGH SERVICE REQUESTS") : notify("No requests to export.", "error"))} />;
+  else if (admin && activePage === "Resolved Requests") content = <AdminReports mode="resolved" reports={resolvedRequests} total={reports.filter((r) => r.status === "Resolved").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (resolvedRequests.length ? downloadExcel(resolvedRequests, `resolved-requests-${stamp()}.xls`, "RMBGH RESOLVED REQUESTS") : notify("No resolved requests to export.", "error"))} />;
+  else if (admin && activePage === "Reports & Analytics") content = <AdminAnalytics reports={reports} onGenerate={() => (reports.length ? downloadExcel(reports, `service-request-analytics-${stamp()}.xls`, "RMBGH SERVICE REQUEST ANALYTICS") : notify("No requests to export.", "error"))} />;
   else if (!admin && activePage === "Borrow Equipment") content = <BorrowCatalog notify={notify} onSubmitted={() => setActivePage("My Borrows")} />;
   else if (!admin && activePage === "My Borrows") content = <MyBorrows notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
   else if (admin && activePage === "Borrow Requests") content = <AdminBorrowRequests notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
@@ -266,10 +279,10 @@ export default function App() {
   else content = <MyReports reports={reports} loading={loading} onOpen={openReport} />;
 
   return <>
-    <Shell user={user} activePage={activePage} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
+    <Shell user={user} activePage={activePage} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} actingAs={actingAs} onActingAs={chooseActingAs} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
     {passwordDialog && <ChangePasswordDialog onClose={() => setPasswordDialog(false)} onSubmit={changePassword} />}
     {showNew && <NewReportModal user={user} onClose={() => setShowNew(false)} onSubmit={submitReport} />}
-    {current && <ReportModal report={current} admin={admin} user={user} staff={itStaff} canAssign={isSuperAdmin(user)} onAssign={assignStaff} onSaveSteps={saveSteps} onClose={() => setOpenTicket(null)} onSend={sendMessage} onResolve={resolve} onStatus={setStatus} />}
+    {current && <ReportModal report={current} admin={admin} user={user} onClose={() => setOpenTicket(null)} onSend={sendMessage} onSeen={markSeen} onResolve={resolve} onStatus={setStatus} onUpdate={(patch, msg) => updateReport(openTicket, patch, msg)} />}
     <Toast toast={toast} />
   </>;
 }
