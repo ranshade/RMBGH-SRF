@@ -12,7 +12,7 @@ import { apiBlob } from "@/lib/api";
 import { maxLength, required, useForm } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
-export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatus, staff = [], canAssign = false, onAssign, onSaveSteps }) {
+export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatus, staff = [], canAssign = false, onAssign, onUpdate }) {
   const [attachmentUrl, setAttachmentUrl] = useState(null);
   const [attachmentError, setAttachmentError] = useState(false);
   const [attachmentLoading, setAttachmentLoading] = useState(false);
@@ -38,7 +38,7 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
   async function saveSteps() {
     if (steps.length > MAX_STEPS) { setStepsError(`Troubleshooting steps must be ${MAX_STEPS} characters or fewer.`); return; }
     setStepsError(""); setSavingSteps(true);
-    await onSaveSteps?.(steps.trim());
+    await onUpdate({ troubleshooting_steps: steps.trim() }, "Troubleshooting steps saved.");
     setSavingSteps(false);
   }
   function changeStatus(value) {

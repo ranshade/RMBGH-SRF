@@ -218,8 +218,8 @@ export default function App() {
     try { const res = await api(`/reports/${encodeURIComponent(openTicket)}/resolve`, { method: "POST" }); patchReport(res.data); notify("Marked as resolved."); loadNotifications(); }
     catch (e) { notify(e.message, "error"); }
   }
-  async function setStatus(status) {
-    try { const res = await api(`/admin/reports/${encodeURIComponent(openTicket)}`, { method: "PATCH", body: JSON.stringify({ status }) }); patchReport(res.data); notify("Status updated."); loadNotifications(); }
+  async function setStatus(status, troubleshootingSteps) {
+    try { const res = await api(`/admin/reports/${encodeURIComponent(openTicket)}`, { method: "PATCH", body: JSON.stringify({ status, troubleshooting_steps: troubleshootingSteps }) }); patchReport(res.data); notify("Status updated."); loadNotifications(); }
     catch (e) { notify(e.message, "error"); }
   }
   /** IT staff: save troubleshooting steps, or (Super Admin) pick which IT staff member assisted. */
