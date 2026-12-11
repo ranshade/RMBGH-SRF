@@ -1,14 +1,16 @@
 <?php
 namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller {
-    private const FIELDS = ['id','name','username','role','department'];
+    private const FIELDS = ['id','name','username','role','department','must_change_password'];
 
     /**
      * End users sign in with a username only. Admins must also send their password.
@@ -74,6 +76,23 @@ class AuthController extends Controller {
 
     public function me(Request $request) { return response()->json(['user'=>$request->user()->only(self::FIELDS)]); }
     public function logout(Request $request) { $request->user()->currentAccessToken()?->delete(); return response()->json(['message'=>'Logged out.']); }
+
+    public function changePassword(Request $request) {
+        $data = $request->validate([
+            'current_password'=>['required','string','max:200'],
+            'password'=>['required','string','max:200','confirmed','different:current_password',Password::min(10)->letters()->numbers()],
+        ]);
+        $user = $request->user();
+        if (!$user->password || !Hash::check($data['current_password'], $user->password)) {
+            throw ValidationException::withMessages(['current_password'=>['The current password is incorrect.']]);
+        }
+
+        $user->forceFill(['password'=>$data['password'],'must_change_password'=>false])->save();
+        $user->tokens()->whereKeyNot($user->currentAccessToken()->getKey())->delete();
+        ActivityLog::record($user, 'Changed password', $user->username ?? $user->name);
+
+        return response()->json(['message'=>'Password changed.','user'=>$user->only(self::FIELDS)]);
+    }
 
     private function session(User $user, int $status = 200, array $extra = []) {
         return response()->json(['token'=>$user->createToken('service-request')->plainTextToken,'user'=>$user->only(self::FIELDS)] + $extra, $status);
