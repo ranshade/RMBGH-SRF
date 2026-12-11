@@ -22,6 +22,7 @@ return new class extends Migration {
             DB::table('service_requests')
                 ->where('assigned_to', $id)
                 ->whereNull('assisted_by')
+                ->whereNull('assisted_by_name')
                 ->update(['assisted_by' => $id]);
 
             DB::table('service_requests')
