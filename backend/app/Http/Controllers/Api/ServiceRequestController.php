@@ -3,11 +3,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
 use App\Models\ServiceRequestProof;
+use App\Models\StoredImage;
 use App\Support\ItEmployees;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use App\Models\ActivityLog;
 use App\Models\PortalNotification;
 use Illuminate\Support\Str;
@@ -49,9 +49,9 @@ class ServiceRequestController extends Controller {
             'screenshot'=>['nullable','file','mimes:png,jpg,jpeg,webp,gif','max:5120'],
         ]);
         $user = $request->user();
-        $path = $request->hasFile('screenshot') ? $request->file('screenshot')->store('request-attachments','public') : null;
 
-        $report = DB::transaction(function() use ($data,$user,$path) {
+        $report = DB::transaction(function() use ($request,$data,$user) {
+            $screenshot = $request->hasFile('screenshot') ? StoredImage::fromUpload($request->file('screenshot')) : null;
             do { $number = 'SR-'.now()->format('Y').'-'.strtoupper(bin2hex(random_bytes(3))); }
             while (ServiceRequest::where('ticket_number',$number)->exists());
             $report = ServiceRequest::create([
@@ -64,7 +64,7 @@ class ServiceRequestController extends Controller {
                 'priority'=>'Normal',
                 'severity'=>$data['severity'],
                 'description'=>$data['description'],
-                'screenshot_path'=>$path,
+                'screenshot_image_id'=>$screenshot?->id,
                 'status'=>'Open',
             ]);
             $report->messages()->create(['user_id'=>$user->id,'sender_name'=>$user->name,'sender_role'=>'requester','message'=>$data['description']]);
@@ -75,12 +75,12 @@ class ServiceRequestController extends Controller {
         return response()->json(['message'=>'Service request submitted.','data'=>$this->shape($report->load(['messages','assignee','assistedBy','proofs']))],201);
     }
 
-    /** Serve an uploaded screenshot through the authenticated API so private/local storage does not return 403. */
+    /** Screenshots are only reachable through the authenticated API. */
     public function attachment(Request $request, ServiceRequest $serviceRequest) {
         $this->authorizeAccess($request, $serviceRequest);
-        abort_unless($serviceRequest->screenshot_path && Storage::disk('public')->exists($serviceRequest->screenshot_path), 404, 'Attachment not found.');
-        $path = Storage::disk('public')->path($serviceRequest->screenshot_path);
-        return response()->file($path, ['Cache-Control'=>'private, max-age=300']);
+        $image = $serviceRequest->screenshot;
+        abort_unless($image, 404, 'Attachment not found.');
+        return $image->toResponse();
     }
 
     /** IT only: attach an optional photo of the work done. The requester can view it. */
@@ -90,27 +90,19 @@ class ServiceRequestController extends Controller {
             'caption'=>['nullable','string','max:200'],
         ]);
         $staff = $request->user();
-        $path = $request->file('photo')->store('request-proofs','local');
-        abort_unless($path, 500, 'Could not save the photo.');
-
-        try {
-            DB::transaction(function() use ($request,$serviceRequest,$staff,$data,$path) {
-                // Lock the request so parallel uploads can't go past the limit.
-                ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->first();
-                if ($serviceRequest->proofs()->count() >= self::MAX_PROOFS) {
-                    throw ValidationException::withMessages(['photo'=>['A request can have up to '.self::MAX_PROOFS.' photos.']]);
-                }
-                $serviceRequest->proofs()->create([
-                    'uploaded_by'=>$staff->id,
-                    'uploader_name'=>$this->actingName($request),
-                    'caption'=>$data['caption'] ?? null,
-                    'path'=>$path,
-                ]);
-            });
-        } catch (\Throwable $e) {
-            Storage::disk('local')->delete($path);
-            throw $e;
-        }
+        DB::transaction(function() use ($request,$serviceRequest,$staff,$data) {
+            // Lock the request so parallel uploads can't go past the limit.
+            ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->first();
+            if ($serviceRequest->proofs()->count() >= self::MAX_PROOFS) {
+                throw ValidationException::withMessages(['photo'=>['A request can have up to '.self::MAX_PROOFS.' photos.']]);
+            }
+            $serviceRequest->proofs()->create([
+                'uploaded_by'=>$staff->id,
+                'uploader_name'=>$this->actingName($request),
+                'caption'=>$data['caption'] ?? null,
+                'image_id'=>StoredImage::fromUpload($request->file('photo'))->id,
+            ]);
+        });
 
         ActivityLog::record($staff, 'Added a proof photo', $serviceRequest->ticket_number);
         if ($serviceRequest->reporter_id !== $staff->id) PortalNotification::toUser($serviceRequest->reporter_id, $serviceRequest, 'message', 'IT added a photo', $data['caption'] ?? 'A photo of the work done was added to your request.');
@@ -119,14 +111,18 @@ class ServiceRequestController extends Controller {
 
     public function proof(Request $request, ServiceRequest $serviceRequest, ServiceRequestProof $proof) {
         $this->authorizeAccess($request,$serviceRequest);
-        abort_unless((int) $proof->service_request_id === $serviceRequest->id && Storage::disk('local')->exists($proof->path), 404, 'Photo not found.');
-        return response()->file(Storage::disk('local')->path($proof->path), ['Cache-Control'=>'private, max-age=300','X-Content-Type-Options'=>'nosniff']);
+        $image = (int) $proof->service_request_id === $serviceRequest->id ? $proof->image : null;
+        abort_unless($image, 404, 'Photo not found.');
+        return $image->toResponse();
     }
 
     public function destroyProof(Request $request, ServiceRequest $serviceRequest, ServiceRequestProof $proof) {
         abort_unless((int) $proof->service_request_id === $serviceRequest->id, 404, 'Photo not found.');
-        $proof->delete();
-        Storage::disk('local')->delete($proof->path);
+        DB::transaction(function() use ($proof) {
+            $image = $proof->image;
+            $proof->delete();
+            $image?->delete();
+        });
         ActivityLog::record($request->user(), 'Removed a proof photo', $serviceRequest->ticket_number);
         return response()->json(['data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy','proofs']))]);
     }
@@ -255,7 +251,7 @@ class ServiceRequestController extends Controller {
             'category'=>$t->category,'severity'=>$t->severity,'status'=>$t->status,
             'reporter'=>$t->requester_name,'department'=>$t->department,'assignee'=>$assignee,'chat_partner'=>$lastIt?->sender_name ?? $assignee,
             'troubleshooting_steps'=>$t->troubleshooting_steps,'assisted_by_id'=>$t->assisted_by,'assisted_by'=>$t->assistedBy?->name ?? $t->assisted_by_name,
-            'screenshot_url'=>$t->screenshot_path ? '/reports/'.rawurlencode($t->ticket_number).'/attachment' : null,
+            'screenshot_url'=>$t->screenshot_image_id ? '/reports/'.rawurlencode($t->ticket_number).'/attachment' : null,
             'proofs'=>$t->proofs->map(fn($p)=>[
                 'id'=>$p->id,'caption'=>$p->caption,'uploaded_by'=>$p->uploader_name,'created_at'=>$p->created_at?->toIso8601String(),
                 'url'=>'/reports/'.rawurlencode($t->ticket_number).'/proofs/'.$p->id,
