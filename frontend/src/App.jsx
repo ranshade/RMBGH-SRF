@@ -282,7 +282,7 @@ export default function App() {
     <Shell user={user} activePage={activePage} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} actingAs={actingAs} onActingAs={chooseActingAs} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
     {passwordDialog && <ChangePasswordDialog onClose={() => setPasswordDialog(false)} onSubmit={changePassword} />}
     {showNew && <NewReportModal user={user} onClose={() => setShowNew(false)} onSubmit={submitReport} />}
-    {current && <ReportModal report={current} admin={admin} user={user} onClose={() => setOpenTicket(null)} onSend={sendMessage} onSeen={markSeen} onResolve={resolve} onStatus={setStatus} onUpdate={(patch, msg) => updateReport(openTicket, patch, msg)} />}
+    {current && <ReportModal report={current} admin={admin} user={user} onClose={() => setOpenTicket(null)} onSend={sendMessage} onSeen={markSeen} onResolve={resolve} onStatus={setStatus} onUpdate={(patch, msg) => updateReport(openTicket, patch, msg)} onReportChange={patchReport} />}
     <Toast toast={toast} />
   </>;
 }

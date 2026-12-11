@@ -5,7 +5,7 @@ import { SectionCard } from "@/components/SectionCard";
 import { StatCard, StatGrid } from "@/components/StatCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Badge } from "@/components/ui/badge";
-import { TEAMS, fmtDate, fmtTime } from "@/lib/format";
+import { TEAMS, categoryOf, fmtDate, fmtTime } from "@/lib/format";
 import { fmtDay, useLoad } from "@/lib/borrow";
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 
@@ -90,7 +90,7 @@ function OverviewTables({ reports, showBorrowing = true }) {
                 {services.map((r) => (
                   <tr key={r.ticket_number} className="border-b border-neutral-100 last:border-b-0">
                     <td className="whitespace-nowrap px-5 py-3 font-mono text-xs text-neutral-600">{r.ticket_number}</td>
-                    <td className="max-w-[200px] px-5 py-3"><div className="truncate font-medium">{r.title}</div></td>
+                    <td className="max-w-[200px] px-5 py-3"><div className="truncate font-medium">{r.title}</div>{categoryOf(r) && <div className="truncate text-xs text-neutral-500">{categoryOf(r)}</div>}</td>
                     <td className="px-5 py-3"><div className="font-medium">{r.reporter}</div><div className="text-xs text-neutral-500">{r.department}</div></td>
                     <td className="px-5 py-3"><Badge>{r.status}</Badge></td>
                     <td className="whitespace-nowrap px-5 py-3 text-neutral-600"><span className="block">{fmtDate(r.created_at)}</span><span className="block text-xs text-neutral-500">{fmtTime(r.created_at)}</span></td>

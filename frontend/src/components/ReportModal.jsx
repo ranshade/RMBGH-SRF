@@ -7,12 +7,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AssistedBySelect } from "@/components/AssistedBySelect";
-import { STATUSES, chatName, elapsed, fmtDate, fmtMsg } from "@/lib/format";
+import { ProofGallery } from "@/components/ProofGallery";
+import { STATUSES, categoryOf, chatName, elapsed, fmtDate, fmtMsg } from "@/lib/format";
 import { apiBlob } from "@/lib/api";
 import { maxLength, required, useForm } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
-export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatus, staff = [], canAssign = false, onAssign, onUpdate }) {
+export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatus, staff = [], canAssign = false, onAssign, onUpdate, onReportChange }) {
   const [attachmentUrl, setAttachmentUrl] = useState(null);
   const [attachmentError, setAttachmentError] = useState(false);
   const [attachmentLoading, setAttachmentLoading] = useState(false);
@@ -102,7 +103,8 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
 
       <div className="space-y-2.5 border-b border-neutral-200 px-4 py-3">
         <div><div className={label}>Request</div><div className="max-h-16 overflow-y-auto whitespace-pre-wrap break-words text-sm">{report.description}</div></div>
-        <div className="flex gap-8">
+        <div className="flex flex-wrap gap-x-8 gap-y-2">
+          {categoryOf(report) && <div><div className={label}>Category</div><div className="text-sm">{categoryOf(report)}</div></div>}
           <div><div className={label}>Priority</div><div className="text-sm">{report.severity}</div></div>
           {admin && <div><div className={label}>Reported by</div><div className="text-sm">{report.reporter} · {report.department}</div></div>}
           <div><div className={label}>Filed</div><div className="text-sm">{fmtDate(report.created_at)}</div></div>
@@ -143,6 +145,12 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
               </div>
             </div>
           ) : <div className="px-4 pb-3"><p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-neutral-50 p-3 text-sm text-neutral-800">{serverSteps}</p></div>)}
+        </div>
+      )}
+
+      {(admin || report.proofs?.length > 0) && (
+        <div className="max-h-64 shrink-0 overflow-y-auto border-b border-neutral-200 px-4 py-2.5">
+          <ProofGallery key={report.ticket_number} report={report} canEdit={admin} onChange={onReportChange} />
         </div>
       )}
 

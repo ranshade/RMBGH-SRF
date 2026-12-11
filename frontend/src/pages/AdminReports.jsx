@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/SectionCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SEVERITIES, STATUSES, fmtDate, needsAttention } from "@/lib/format";
+import { SEVERITIES, STATUSES, categoryOf, fmtDate, needsAttention } from "@/lib/format";
 
 export function AdminReports({ reports, total, filters, setFilters, onOpen, onGenerate, canAssign, onAssign, mode = "active" }) {
   const resolvedMode = mode === "resolved";
@@ -43,7 +43,7 @@ export function AdminReports({ reports, total, filters, setFilters, onOpen, onGe
                 {reports.map((r) => { const u = needsAttention(r, true); return (
                   <tr key={r.ticket_number} onClick={() => onOpen(r.ticket_number)} className={`cursor-pointer border-b border-neutral-100 last:border-b-0 ${u ? "bg-brand/10 hover:bg-brand/15" : "hover:bg-sky-50/40"}`}>
                     <td className={`whitespace-nowrap px-5 py-3.5 font-mono text-xs ${"text-neutral-600"}`}>{u && <span aria-label="New activity" className="mr-2 inline-block h-2 w-2 rounded-full bg-brand" />}{r.ticket_number}</td>
-                    <td className="max-w-xs px-5 py-3.5"><div className={`truncate ${u ? "font-semibold" : "font-medium"}`}>{r.title}</div></td>
+                    <td className="max-w-xs px-5 py-3.5"><div className={`truncate ${u ? "font-semibold" : "font-medium"}`}>{r.title}</div>{categoryOf(r) && <div className="mt-0.5 text-xs text-neutral-500">{categoryOf(r)}</div>}</td>
                     <td className="px-5 py-3.5"><div className="font-medium">{r.reporter}</div><div className={`text-xs ${"text-neutral-500"}`}>{r.department}</div></td>
                     <td className="px-5 py-3.5"><Badge>{r.severity}</Badge></td>
                     <td className="whitespace-nowrap px-5 py-3.5">{resolvedMode ? <span className="text-neutral-600">{r.resolved_at ? fmtDate(r.resolved_at) : "—"}</span> : <Badge>{r.status}</Badge>}</td>

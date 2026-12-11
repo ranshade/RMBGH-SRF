@@ -24,8 +24,8 @@ function Thumb({ proof, onOpen }) {
   );
 }
 
-/** IT staff: photos taken with the phone camera (or chosen from files) as proof that the work was done. */
-export function ProofGallery({ report, onChange }) {
+/** Photos of the work done. IT staff add and remove them; the requester can only view. */
+export function ProofGallery({ report, canEdit = false, onChange }) {
   const [open, setOpen] = useState(false);
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,6 +34,8 @@ export function ProofGallery({ report, onChange }) {
   const cameraRef = useRef(null);
   const fileRef = useRef(null);
   const proofs = report.proofs || [];
+
+  if (!canEdit && !proofs.length) return null;
 
   async function upload(e) {
     const input = e.target, picked = input.files?.[0];
@@ -65,6 +67,7 @@ export function ProofGallery({ report, onChange }) {
       </button>
       {open && (
         <div className="mt-1.5 space-y-2">
+          {canEdit && <>
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={upload} />
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={upload} />
           <Input value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={200} aria-label="Photo caption" placeholder="Caption (optional), e.g. Replaced the power supply" className="h-9 text-sm" />
@@ -74,6 +77,7 @@ export function ProofGallery({ report, onChange }) {
             {busy && <span className="flex items-center gap-1.5 text-xs text-neutral-500"><LoaderCircle size={13} className="animate-spin" /> Uploading…</span>}
           </div>
           {error && <p role="alert" className="text-xs font-medium text-rose-600">{error}</p>}
+          </>}
           {proofs.length > 0 && (
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {proofs.map((p) => (
@@ -84,13 +88,13 @@ export function ProofGallery({ report, onChange }) {
                       {p.caption && <div className="truncate font-medium text-neutral-700">{p.caption}</div>}
                       <div className="truncate">{p.uploaded_by} · {fmtMsg(p.created_at)}</div>
                     </div>
-                    <button type="button" aria-label="Remove photo" onClick={() => remove(p)} className="shrink-0 rounded p-0.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={12} /></button>
+                    {canEdit && <button type="button" aria-label="Remove photo" onClick={() => remove(p)} className="shrink-0 rounded p-0.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={12} /></button>}
                   </div>
                 </div>
               ))}
             </div>
           )}
-          <p className="text-[11px] text-neutral-400">Visible to IT staff only. On a phone, Take photo opens the camera.</p>
+          {canEdit && <p className="text-[11px] text-neutral-400">Optional. The requester can see these photos. On a phone, Take photo opens the camera.</p>}
         </div>
       )}
 

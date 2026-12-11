@@ -1,3 +1,14 @@
+export const CATEGORIES = [
+  "Hardware Repair",
+  "Network/Internet Issues",
+  "System/Application Assistance",
+  "PC Assistance",
+  "User Account Creation",
+  "Borrowed Equipment",
+  "Others (File Transfer/Backup/System development, etc.)",
+];
+// Bio-Med requests are saved as "Service Request" because the requester picks no category.
+export const categoryOf = (r) => (r?.category && r.category !== "Service Request" ? r.category : "");
 export const SEVERITIES = [
   { value: "Low", label: "Low — can wait" },
   { value: "Medium", label: "Medium — needed soon, I have a workaround" },
@@ -104,11 +115,11 @@ export function downloadExcel(rows, filename = "service-requests.xls", title = "
     "Waiting for user": "status-waiting",
     "Resolved": "status-resolved",
   }[status] || "");
-  const headers = ["Ticket Number", "Date Filed", "Reported By", "Department", "Priority", "Status", "Issue", "Troubleshooting Steps", "Assisted By (IT)", "Date Resolved"];
+  const headers = ["Ticket Number", "Date Filed", "Reported By", "Department", "Category", "Priority", "Status", "Issue", "Troubleshooting Steps", "Assisted By (IT)", "Date Resolved"];
   const col = (name) => headers.indexOf(name);
   const when = (iso) => (iso ? new Date(iso).toLocaleString("en-PH") : "");
   const records = rows.map((r) => [
-    r.ticket_number, when(r.created_at), r.reporter, r.department, r.severity, r.status,
+    r.ticket_number, when(r.created_at), r.reporter, r.department, categoryOf(r), r.severity, r.status,
     r.description || r.title || "", r.troubleshooting_steps || "", r.assisted_by || "", when(r.resolved_at),
   ]);
   const cell = (value) => safe(value).replace(/\r?\n/g, '<br style="mso-data-placement:same-cell;">'); // keep line breaks inside one Excel cell

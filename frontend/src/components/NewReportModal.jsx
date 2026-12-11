@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SEVERITIES, TEAMS, fmtNow } from "@/lib/format";
+import { CATEGORIES, SEVERITIES, TEAMS, fmtNow } from "@/lib/format";
 import { maxLength, minLength, oneOf, required, useForm } from "@/lib/validation";
 import { prepareImage } from "@/lib/image";
 
@@ -50,8 +50,9 @@ export function NewReportModal({ user, onClose, onSubmit }) {
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
 
-  const form = useForm({ description: "", severity: "Medium", equipment_name: "" }, () => ({
+  const form = useForm({ description: "", severity: "Medium", category: "", equipment_name: "" }, () => ({
     equipment_name: team === "biomed" ? [required("Equipment"), maxLength("Equipment", 120)] : [],
+    category: team === "it" ? [oneOf("category", CATEGORIES)] : [],
     description: [required("Description"), minLength("Description", 10), maxLength("Description", 10000)],
     severity: [oneOf("priority", SEVERITIES.map((s) => s.value))],
   }));
@@ -75,6 +76,7 @@ export function NewReportModal({ user, onClose, onSubmit }) {
     fd.append("description", values.description.trim());
     fd.append("severity", values.severity);
     fd.append("team", team);
+    if (team === "it") fd.append("category", values.category);
     if (team === "biomed") fd.append("equipment_name", values.equipment_name.trim());
     if (file) fd.append("screenshot", file);
     const ok = await onSubmit(fd);
@@ -105,6 +107,14 @@ export function NewReportModal({ user, onClose, onSubmit }) {
         {team === "biomed" && (
           <FormField className="mt-5" id="equipment_name" label="Equipment / device" required error={form.shown("equipment_name")}>
             <Input {...form.bind("equipment_name")} maxLength={120} placeholder="e.g. Drop light, Patient monitor, Infusion pump" />
+          </FormField>
+        )}
+        {team === "it" && (
+          <FormField className="mt-5" id="category" label="Category" required error={form.shown("category")}>
+            <Select {...form.bindSelect("category")}>
+              <SelectTrigger {...form.triggerProps("category")}><SelectValue placeholder="Select a category" /></SelectTrigger>
+              <SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+            </Select>
           </FormField>
         )}
         <FormField className="mt-5" id="description" label="What do you need help with?" required error={form.shown("description")} hint={`At least 10 characters. ${length}/10000`}>
