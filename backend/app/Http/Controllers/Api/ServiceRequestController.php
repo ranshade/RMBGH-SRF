@@ -2,6 +2,8 @@
 namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
+use App\Models\ServiceRequestProof;
+use App\Support\ItEmployees;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,18 +15,20 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ServiceRequestController extends Controller {
+    private const CATEGORIES = ['Hardware Repair','Network/Internet Issues','System/Application Assistance','PC Assistance','User Account Creation','Borrowed Equipment','Others (File Transfer/Backup/System development, etc.)'];
     private const SEVERITIES = ['Low','Medium','High','Critical'];
     private const STATUSES = ['Open','In progress','Waiting for user','Resolved'];
+    private const MAX_PROOFS = 10;
 
     /** Employee: the reports I filed. */
     public function mine(Request $request) {
-        $reports = ServiceRequest::with(['messages','assignee','assistedBy'])->where('reporter_id',$request->user()->id)->latest()->get();
+        $reports = ServiceRequest::with(['messages','assignee','assistedBy','proofs'])->where('reporter_id',$request->user()->id)->latest()->get();
         return response()->json(['data'=>$reports->map(fn($r)=>$this->shape($r))->values()]);
     }
 
     /** Admin: every report, with filters. */
     public function index(Request $request) {
-        $query = ServiceRequest::with(['messages','assignee','assistedBy']);
+        $query = ServiceRequest::with(['messages','assignee','assistedBy','proofs']);
         if ($request->filled('status')) $query->where('status',$request->input('status'));
         if ($request->filled('severity')) $query->where('severity',$request->input('severity'));
         if ($request->filled('from')) $query->whereDate('created_at','>=',$request->input('from'));
@@ -38,6 +42,8 @@ class ServiceRequestController extends Controller {
 
     public function store(Request $request) {
         $data = $request->validate([
+            'team'=>['sometimes',Rule::in(['it','biomed'])],
+            'category'=>['exclude_if:team,biomed','required',Rule::in(self::CATEGORIES)],
             'description'=>['required','string','max:10000'],
             'severity'=>['required',Rule::in(self::SEVERITIES)],
             'screenshot'=>['nullable','file','mimes:png,jpg,jpeg,webp,gif','max:5120'],
@@ -54,7 +60,7 @@ class ServiceRequestController extends Controller {
                 'requester_name'=>$user->name,
                 'department'=>$user->department ?: 'Unassigned',
                 'title'=>Str::limit(trim(strtok($data['description'],"\n")),80,'…'),
-                'category'=>'Service Request',
+                'category'=>$data['category'] ?? 'Service Request',
                 'priority'=>'Normal',
                 'severity'=>$data['severity'],
                 'description'=>$data['description'],
@@ -66,7 +72,7 @@ class ServiceRequestController extends Controller {
         });
         ActivityLog::record($user, 'Created service request', $report->ticket_number);
         PortalNotification::toItStaff($report, 'new_request', 'New service request', "{$user->name}: ".$report->title, $user->id);
-        return response()->json(['message'=>'Service request submitted.','data'=>$this->shape($report->load(['messages','assignee','assistedBy']))],201);
+        return response()->json(['message'=>'Service request submitted.','data'=>$this->shape($report->load(['messages','assignee','assistedBy','proofs']))],201);
     }
 
     /** Serve an uploaded screenshot through the authenticated API so private/local storage does not return 403. */
@@ -77,10 +83,58 @@ class ServiceRequestController extends Controller {
         return response()->file($path, ['Cache-Control'=>'private, max-age=300']);
     }
 
+    /** IT only: attach an optional photo of the work done. The requester can view it. */
+    public function storeProof(Request $request, ServiceRequest $serviceRequest) {
+        $data = $request->validate([
+            'photo'=>['required','file','mimes:png,jpg,jpeg,webp,gif','max:5120'],
+            'caption'=>['nullable','string','max:200'],
+        ]);
+        $staff = $request->user();
+        $path = $request->file('photo')->store('request-proofs','local');
+        abort_unless($path, 500, 'Could not save the photo.');
+
+        try {
+            DB::transaction(function() use ($request,$serviceRequest,$staff,$data,$path) {
+                // Lock the request so parallel uploads can't go past the limit.
+                ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->first();
+                if ($serviceRequest->proofs()->count() >= self::MAX_PROOFS) {
+                    throw ValidationException::withMessages(['photo'=>['A request can have up to '.self::MAX_PROOFS.' photos.']]);
+                }
+                $serviceRequest->proofs()->create([
+                    'uploaded_by'=>$staff->id,
+                    'uploader_name'=>$this->actingName($request),
+                    'caption'=>$data['caption'] ?? null,
+                    'path'=>$path,
+                ]);
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($path);
+            throw $e;
+        }
+
+        ActivityLog::record($staff, 'Added a proof photo', $serviceRequest->ticket_number);
+        if ($serviceRequest->reporter_id !== $staff->id) PortalNotification::toUser($serviceRequest->reporter_id, $serviceRequest, 'message', 'IT added a photo', $data['caption'] ?? 'A photo of the work done was added to your request.');
+        return response()->json(['data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy','proofs']))],201);
+    }
+
+    public function proof(Request $request, ServiceRequest $serviceRequest, ServiceRequestProof $proof) {
+        $this->authorizeAccess($request,$serviceRequest);
+        abort_unless((int) $proof->service_request_id === $serviceRequest->id && Storage::disk('local')->exists($proof->path), 404, 'Photo not found.');
+        return response()->file(Storage::disk('local')->path($proof->path), ['Cache-Control'=>'private, max-age=300','X-Content-Type-Options'=>'nosniff']);
+    }
+
+    public function destroyProof(Request $request, ServiceRequest $serviceRequest, ServiceRequestProof $proof) {
+        abort_unless((int) $proof->service_request_id === $serviceRequest->id, 404, 'Photo not found.');
+        $proof->delete();
+        Storage::disk('local')->delete($proof->path);
+        ActivityLog::record($request->user(), 'Removed a proof photo', $serviceRequest->ticket_number);
+        return response()->json(['data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy','proofs']))]);
+    }
+
     public function show(Request $request, ServiceRequest $serviceRequest) {
         $this->authorizeAccess($request,$serviceRequest);
         PortalNotification::where('user_id',$request->user()->id)->where('service_request_id',$serviceRequest->id)->whereNull('read_at')->update(['read_at'=>now()]);
-        return response()->json(['data'=>$this->shape($serviceRequest->load(['messages','assignee','assistedBy']))]);
+        return response()->json(['data'=>$this->shape($serviceRequest->load(['messages','assignee','assistedBy','proofs']))]);
     }
 
     /** Admin only: change status. */
@@ -123,7 +177,7 @@ class ServiceRequestController extends Controller {
         }
         if (array_key_exists('troubleshooting_steps',$data)) ActivityLog::record($staff, 'Updated troubleshooting steps', $serviceRequest->ticket_number);
         if (array_key_exists('assisted_by',$data)) ActivityLog::record($staff, $update['assisted_by_name'] ? 'Set assisting IT to '.$update['assisted_by_name'] : 'Cleared assisting IT', $serviceRequest->ticket_number);
-        return response()->json(['data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy']))]);
+        return response()->json(['data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy','proofs']))]);
     }
 
     /** IT staff who can be credited on a report (for the "Assisted by" dropdowns). */
@@ -156,7 +210,7 @@ class ServiceRequestController extends Controller {
         } elseif ($serviceRequest->status === 'Waiting for user') {
             $serviceRequest->update(['status'=>'In progress']);
         }
-        return response()->json(['message'=>'Message sent.','data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy']))],201);
+        return response()->json(['message'=>'Message sent.','data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy','proofs']))],201);
     }
 
     /** Reporter (or admin): close the report. */
@@ -170,12 +224,19 @@ class ServiceRequestController extends Controller {
             if (in_array($actor->role, ['it_admin','it_super_admin'], true)) PortalNotification::toUser($serviceRequest->reporter_id, $serviceRequest, 'resolved', 'Request resolved', 'IT marked your request as resolved.');
             else PortalNotification::toItStaff($serviceRequest, 'resolved', 'Request resolved by requester', $actor->name.' marked this request as resolved.', $actor->id);
         }
-        return response()->json(['data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy']))]);
+        return response()->json(['data'=>$this->shape($serviceRequest->fresh()->load(['messages','assignee','assistedBy','proofs']))]);
     }
 
     private function authorizeAccess(Request $request, ServiceRequest $report): void {
         $user = $request->user();
         abort_unless(in_array($user->role, ['it_admin','it_super_admin'], true) || $report->reporter_id === $user->id, 403, 'You cannot access this report.');
+    }
+
+    private function actingName(Request $request): string {
+        $user = $request->user();
+        $picked = $request->header('X-IT-Employee');
+        // The Super Admin account is shared, so credit the employee picked in the header.
+        return $user->role === 'it_super_admin' && in_array($picked, ItEmployees::NAMES, true) ? $picked : $user->name;
     }
 
     private function initials(string $name): string {
@@ -191,10 +252,14 @@ class ServiceRequestController extends Controller {
         $lastIt = $t->messages->whereIn('sender_role',['it_admin','it_super_admin'])->last();
         return [
             'id'=>$t->id,'ticket_number'=>$t->ticket_number,'title'=>$t->title,'description'=>$t->description,
-            'severity'=>$t->severity,'status'=>$t->status,
+            'category'=>$t->category,'severity'=>$t->severity,'status'=>$t->status,
             'reporter'=>$t->requester_name,'department'=>$t->department,'assignee'=>$assignee,'chat_partner'=>$lastIt?->sender_name ?? $assignee,
             'troubleshooting_steps'=>$t->troubleshooting_steps,'assisted_by_id'=>$t->assisted_by,'assisted_by'=>$t->assistedBy?->name ?? $t->assisted_by_name,
             'screenshot_url'=>$t->screenshot_path ? '/reports/'.rawurlencode($t->ticket_number).'/attachment' : null,
+            'proofs'=>$t->proofs->map(fn($p)=>[
+                'id'=>$p->id,'caption'=>$p->caption,'uploaded_by'=>$p->uploader_name,'created_at'=>$p->created_at?->toIso8601String(),
+                'url'=>'/reports/'.rawurlencode($t->ticket_number).'/proofs/'.$p->id,
+            ])->values(),
             'created_at'=>$t->created_at?->toIso8601String(),'updated_at'=>$t->updated_at?->toIso8601String(),
             'resolved_at'=>$t->resolved_at?->toIso8601String(),
             'messages'=>$t->messages->map(fn($m)=>[

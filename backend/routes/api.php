@@ -20,6 +20,7 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
     // Employee (and admin) — access to a single report is checked in the controller.
     Route::get('/reports',[ServiceRequestController::class,'mine']);
     Route::get('/reports/{serviceRequest:ticket_number}/attachment',[ServiceRequestController::class,'attachment']);
+    Route::get('/reports/{serviceRequest:ticket_number}/proofs/{proof}',[ServiceRequestController::class,'proof']);
     Route::get('/notifications',[NotificationController::class,'index']);
     Route::post('/notifications/read',[NotificationController::class,'markRead']);
     Route::post('/reports',[ServiceRequestController::class,'store'])->middleware('throttle:20,1');
@@ -37,6 +38,8 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
     Route::middleware([EnsureItAdmin::class])->prefix('admin')->group(function(){
         Route::get('/reports',[ServiceRequestController::class,'index']);
         Route::patch('/reports/{serviceRequest:ticket_number}',[ServiceRequestController::class,'update']);
+        Route::post('/reports/{serviceRequest:ticket_number}/proofs',[ServiceRequestController::class,'storeProof'])->middleware('throttle:30,1');
+        Route::delete('/reports/{serviceRequest:ticket_number}/proofs/{proof}',[ServiceRequestController::class,'destroyProof']);
         Route::get('/staff',[ServiceRequestController::class,'staff']);
         Route::get('/borrow/requests',[BorrowController::class,'index']);
         Route::patch('/borrow/requests/{borrowRequest:reference}',[BorrowController::class,'transition']);

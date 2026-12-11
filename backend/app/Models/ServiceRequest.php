@@ -5,6 +5,7 @@ class ServiceRequest extends Model {
     protected $fillable = ['ticket_number','requester_name','department','title','category','priority','severity','description','screenshot_path','status','assigned_to','reporter_id','resolved_at','troubleshooting_steps','assisted_by','assisted_by_name'];
     protected function casts(): array { return ['resolved_at'=>'datetime']; }
     public function messages() { return $this->hasMany(ServiceRequestMessage::class)->orderBy('created_at')->orderBy('id'); }
+    public function proofs() { return $this->hasMany(ServiceRequestProof::class)->orderBy('id'); }
     public function assignee() { return $this->belongsTo(User::class,'assigned_to'); }
     public function assistedBy() { return $this->belongsTo(User::class,'assisted_by'); }
     public function reporter() { return $this->belongsTo(User::class,'reporter_id'); }
