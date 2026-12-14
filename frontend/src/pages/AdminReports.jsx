@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/SectionCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SEVERITIES, STATUSES, categoryOf, fmtDate, needsAttention } from "@/lib/format";
+import { SEVERITIES, STATUSES, categoryOf, fmtDate, fmtTime, needsAttention } from "@/lib/format";
 
 export function AdminReports({ reports, total, filters, setFilters, onOpen, onGenerate, canAssign, onAssign, mode = "active" }) {
   const resolvedMode = mode === "resolved";
@@ -47,7 +47,7 @@ export function AdminReports({ reports, total, filters, setFilters, onOpen, onGe
                     <td className="px-5 py-3.5"><div className="font-medium">{r.reporter}</div><div className={`text-xs ${"text-neutral-500"}`}>{r.department}</div></td>
                     <td className="px-5 py-3.5"><Badge>{r.severity}</Badge></td>
                     <td className="whitespace-nowrap px-5 py-3.5">{resolvedMode ? <span className="text-neutral-600">{r.resolved_at ? fmtDate(r.resolved_at) : "—"}</span> : <Badge>{r.status}</Badge>}</td>
-                    <td className={`whitespace-nowrap px-5 py-3.5 ${"text-neutral-600"}`}>{fmtDate(r.created_at)}</td>
+                    <td className={`whitespace-nowrap px-5 py-3.5 ${"text-neutral-600"}`}><div>{fmtDate(r.created_at)}</div><div className="text-xs text-neutral-500">{fmtTime(r.created_at)}</div></td>
                     {canAssign && (
                       <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>
                         <Select value={r.assisted_by_name || "auto"} onValueChange={(v) => onAssign(r.ticket_number, v === "auto" ? null : v)}>
