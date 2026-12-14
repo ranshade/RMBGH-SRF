@@ -1,0 +1,123 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { CircleAlert, Clock3, Hourglass, LoaderCircle, Maximize2, Minimize2, Inbox, CheckCircle2 } from "lucide-react";
+import { Logo } from "@/components/Logo";
+import { categoryOf, elapsed, fmtDate, fmtTime, teamShort } from "@/lib/format";
+
+const PAGE_SECONDS = 12;
+const COLS = "grid-cols-[150px_minmax(0,2.2fr)_minmax(0,1.3fr)_120px_160px_190px_90px]";
+const PRIORITY = {
+  Critical: "border-rose-200 bg-rose-50 text-rose-700",
+  High: "border-orange-200 bg-orange-50 text-orange-700",
+  Medium: "border-amber-200 bg-amber-50 text-amber-700",
+  Low: "border-slate-200 bg-slate-50 text-slate-600",
+};
+const STATUS = {
+  Open: "border-sky-200 bg-sky-50 text-sky-700",
+  "In progress": "border-amber-200 bg-amber-50 text-amber-700",
+  "Waiting for user": "border-teal-200 bg-teal-50 text-teal-700",
+};
+
+function Tile({ label, value, icon: Icon, tone, chip }) {
+  return (
+    <div className={`flex items-center gap-4 rounded-2xl border bg-gradient-to-br to-white px-5 py-4 shadow-sm ${tone}`}>
+      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${chip}`}><Icon size={26} /></span>
+      <div className="min-w-0">
+        <div className="text-4xl font-bold tabular-nums leading-none text-slate-900">{value}</div>
+        <div className="mt-1 truncate text-sm font-medium text-slate-500">{label}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Full-screen live monitor of active service requests, meant for an extended TV. Data comes from App's 15-second refresh. */
+export function DisplayBoard({ reports }) {
+  const [now, setNow] = useState(() => new Date());
+  const [updated, setUpdated] = useState(() => new Date());
+  const [page, setPage] = useState(0);
+  const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
+  const [height, setHeight] = useState(window.innerHeight);
+
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { setUpdated(new Date()); }, [reports]);
+  useEffect(() => {
+    const onResize = () => setHeight(window.innerHeight);
+    const onFs = () => setFullscreen(!!document.fullscreenElement);
+    window.addEventListener("resize", onResize); document.addEventListener("fullscreenchange", onFs);
+    return () => { window.removeEventListener("resize", onResize); document.removeEventListener("fullscreenchange", onFs); };
+  }, []);
+  useEffect(() => { const prev = document.title; document.title = "Live Monitor · RMBGH Service Requests"; return () => { document.title = prev; }; }, []);
+
+  // Strictly by date and time filed, newest first (same order as the Service Requests page). Swap a and b for oldest first.
+  const active = useMemo(() => reports.filter((r) => r.status !== "Resolved").sort((a, b) => new Date(b.created_at) - new Date(a.created_at)), [reports]);
+  const today = now.toDateString();
+  const count = (s) => active.filter((r) => r.status === s).length;
+  const urgent = active.filter((r) => r.severity === "Critical" || r.severity === "High").length;
+  const resolvedToday = reports.filter((r) => r.resolved_at && new Date(r.resolved_at).toDateString() === today).length;
+
+  const pageSize = Math.max(4, Math.floor((height - 400) / 74));
+  const pages = Math.max(1, Math.ceil(active.length / pageSize));
+  useEffect(() => {
+    if (pages < 2) { setPage(0); return; }
+    const t = setInterval(() => setPage((p) => (p + 1) % pages), PAGE_SECONDS * 1000);
+    return () => clearInterval(t);
+  }, [pages]);
+  const current = Math.min(page, pages - 1);
+  const rows = active.slice(current * pageSize, current * pageSize + pageSize);
+
+  const toggleFullscreen = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {}); };
+
+  return (
+    <div className="flex min-h-screen flex-col border-t-4 border-brand bg-slate-50 px-8 py-6 text-slate-900" onDoubleClick={toggleFullscreen}>
+      <header className="flex items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          <Logo size={60} />
+          <div>
+            <div className="text-xs font-bold uppercase tracking-[0.25em] text-brand">RMBGH · Live Monitor</div>
+            <h1 className="text-3xl font-bold tracking-tight">Service Requests</h1>
+          </div>
+        </div>
+        <div className="flex items-center gap-6 text-right">
+          <div>
+            <div className="text-4xl font-bold tabular-nums leading-none text-brand">{now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" })}</div>
+            <div className="mt-1 text-sm text-slate-500">{now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</div>
+          </div>
+          <button type="button" onClick={toggleFullscreen} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
+            {fullscreen ? <><Minimize2 size={16} /> Exit full screen</> : <><Maximize2 size={16} /> Full screen</>}
+          </button>
+        </div>
+      </header>
+
+      <section className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-5">
+        <Tile label="Open · not yet taken" value={count("Open")} icon={Inbox} tone="border-sky-200 from-sky-50" chip="bg-sky-100 text-sky-700" />
+        <Tile label="In progress" value={count("In progress")} icon={LoaderCircle} tone="border-amber-200 from-amber-50" chip="bg-amber-100 text-amber-700" />
+        <Tile label="Waiting for user" value={count("Waiting for user")} icon={Hourglass} tone="border-teal-200 from-teal-50" chip="bg-teal-100 text-teal-700" />
+        <Tile label="Critical / High priority" value={urgent} icon={CircleAlert} tone={urgent ? "border-rose-300 from-rose-50" : "border-slate-200 from-slate-50"} chip={urgent ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-500"} />
+        <Tile label="Resolved today" value={resolvedToday} icon={CheckCircle2} tone="border-emerald-200 from-emerald-50" chip="bg-emerald-100 text-emerald-700" />
+      </section>
+
+      <section className="mt-6 flex-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className={`grid ${COLS} gap-4 border-b border-slate-200 bg-slate-50 px-6 py-3 text-xs font-bold uppercase tracking-widest text-slate-500`}>
+          <div>Ticket</div><div>Request</div><div>Reporter</div><div>Priority</div><div>Status</div><div>Filed</div><div className="text-right">Waiting</div>
+        </div>
+        {rows.length === 0 ? (
+          <div className="grid h-64 place-items-center text-center"><div><CheckCircle2 size={56} className="mx-auto text-emerald-500" /><div className="mt-3 text-2xl font-semibold">All clear</div><div className="text-slate-500">No active service requests right now.</div></div></div>
+        ) : rows.map((r) => (
+          <div key={r.ticket_number} className={`grid ${COLS} items-center gap-4 border-b border-slate-100 px-6 py-3 last:border-b-0`} style={{ minHeight: 74 }}>
+            <div className="font-mono text-sm text-slate-500">{r.ticket_number}</div>
+            <div className="min-w-0"><div className="truncate text-lg font-semibold text-slate-900">{r.title}</div><div className="truncate text-sm text-slate-500">{[teamShort(r), categoryOf(r)].filter(Boolean).join(" · ")}</div></div>
+            <div className="min-w-0"><div className="truncate text-base font-medium text-slate-800">{r.reporter}</div><div className="truncate text-sm text-slate-500">{r.department}</div></div>
+            <div><span className={`inline-block rounded-full border px-3.5 py-1 text-sm font-semibold ${PRIORITY[r.severity] || PRIORITY.Low}`}>{r.severity}</span></div>
+            <div><span className={`inline-block rounded-full border px-3.5 py-1 text-sm font-semibold ${STATUS[r.status] || "border-slate-200 bg-slate-50 text-slate-600"}`}>{r.status}</span></div>
+            <div><div className="text-base font-medium text-slate-800">{fmtDate(r.created_at)}</div><div className="text-sm text-slate-500">{fmtTime(r.created_at)}</div></div>
+            <div className="text-right text-lg font-bold tabular-nums text-slate-700">{elapsed(r.created_at, now.getTime())}</div>
+          </div>
+        ))}
+      </section>
+
+      <footer className="mt-4 flex items-center justify-between text-sm text-slate-500">
+        <span className="flex items-center gap-2"><Clock3 size={14} /> Updated {updated.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" })} · refreshes automatically</span>
+        <span>{active.length} active request{active.length === 1 ? "" : "s"}{pages > 1 ? ` · Page ${current + 1} of ${pages}` : ""}</span>
+      </footer>
+    </div>
+  );
+}

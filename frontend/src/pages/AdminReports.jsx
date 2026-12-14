@@ -1,12 +1,13 @@
 import React from "react";
 import { IT_EMPLOYEES } from "@/lib/itEmployees";
-import { Calendar, CircleAlert, CircleCheck, Download, Headset, Search, X } from "lucide-react";
+import { Calendar, CircleAlert, CircleCheck, Download, Headset, MonitorPlay, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/SectionCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { openDisplayTab } from "@/lib/display";
 import { SEVERITIES, STATUSES, categoryOf, fmtDate, fmtTime, needsAttention } from "@/lib/format";
 
 export function AdminReports({ reports, total, filters, setFilters, onOpen, onGenerate, canAssign, onAssign, mode = "active" }) {
@@ -16,7 +17,7 @@ export function AdminReports({ reports, total, filters, setFilters, onOpen, onGe
   const rangeInvalid = !!(filters.from && filters.to && filters.from > filters.to);
   return (
     <div className="page-shell">
-      <PageHeader icon={resolvedMode ? CircleCheck : Headset} title={resolvedMode ? "Resolved Requests" : "Service Requests"} description={resolvedMode ? "Requests that have been resolved, kept separate from active work" : "Requests submitted by employees to IT"} meta={<span className="rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{total} {resolvedMode ? "resolved requests" : "active requests"}</span>} action={<Button variant="primary" onClick={onGenerate} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Download size={15} /> Generate Excel</Button>} />
+      <PageHeader icon={resolvedMode ? CircleCheck : Headset} title={resolvedMode ? "Resolved Requests" : "Service Requests"} description={resolvedMode ? "Requests that have been resolved, kept separate from active work" : "Requests submitted by employees to IT"} meta={<span className="rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{total} {resolvedMode ? "resolved requests" : "active requests"}</span>} action={<div className="flex items-center gap-2">{!resolvedMode && <Button variant="outline" onClick={openDisplayTab} title="Open the live monitor in a new tab for the TV" className="h-11 gap-2 rounded-xl px-5 font-semibold"><MonitorPlay size={16} /> Display</Button>}<Button variant="primary" onClick={onGenerate} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Download size={15} /> Generate Excel</Button></div>} />
 
       <SectionCard className="mt-5" title="Find requests" description={resolvedMode ? "Filter by keyword, priority, or filing date." : "Filter by keyword, status, priority, or filing date."} action={<span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{reports.length} results</span>}>
         <div className={`grid gap-2.5 ${resolvedMode ? "lg:grid-cols-[minmax(240px,1.6fr)_minmax(140px,.7fr)_minmax(250px,1fr)]" : "lg:grid-cols-[minmax(240px,1.6fr)_minmax(140px,.7fr)_minmax(140px,.7fr)_minmax(250px,1fr)]"}`}>

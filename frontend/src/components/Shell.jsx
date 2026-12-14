@@ -19,6 +19,7 @@ const adminNavigation = [
   { label: "Reports & Analytics", icon: ChartNoAxesCombined },
   { label: "Borrow Requests", icon: ClipboardCheck, section: "Equipment borrowing" },
   { label: "Borrow Inventory", icon: Boxes },
+  { label: "IT Inventory", icon: Package, section: "IT Department" },
   { label: "Settings", icon: Settings, section: "System" },
   { label: "Activity Logs", icon: History },
 ];

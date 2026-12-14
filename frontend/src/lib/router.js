@@ -11,6 +11,7 @@ const SLUGS = {
   "Resolved Requests": "resolved-requests",
   "Borrow Requests": "borrow-requests",
   "Borrow Inventory": "borrow-inventory",
+  "IT Inventory": "it-inventory",
   "Reports & Analytics": "reports-analytics",
   "Settings": "settings",
   "Activity Logs": "activity-logs",
@@ -35,7 +36,7 @@ export function pageFromPath(pathname = window.location.pathname) {
 // Staff can also file and follow their own requests (for example Bio-Med staff sending a request to IT).
 const OWN_REQUEST_PAGES = ["New Request", "Request History"];
 const IT_ADMIN_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", ...OWN_REQUEST_PAGES];
-const SUPER_ADMIN_PAGES = ["Dashboard", "Users", "Service Requests", "Resolved Requests", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", ...OWN_REQUEST_PAGES, "Settings", "Activity Logs"];
+const SUPER_ADMIN_PAGES = ["Dashboard", "Users", "Service Requests", "Resolved Requests", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", "IT Inventory", ...OWN_REQUEST_PAGES, "Settings", "Activity Logs"];
 const BIOMED_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Reports & Analytics", "New Request", "Request History"];
 const EMPLOYEE_PAGES = ["Dashboard", "New Request", "Request History", "Borrow Equipment", "My Borrows"];
 

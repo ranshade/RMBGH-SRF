@@ -22,7 +22,13 @@ import { BorrowCatalog } from "@/pages/BorrowCatalog";
 import { MyBorrows } from "@/pages/MyBorrows";
 import { AdminBorrowRequests } from "@/pages/AdminBorrowRequests";
 import { AdminBorrowItems } from "@/pages/AdminBorrowItems";
+import { AdminInventory } from "@/pages/AdminInventory";
+import { DisplayBoard } from "@/pages/DisplayBoard";
+import { isDisplayMode } from "@/lib/display";
+import { LOGIN_PATH, go, pageFromPath, pagesFor, pathFor } from "@/lib/router";
 
+// The page named in the address (for example /rmbgh-srf/request-history); anything else starts on the Dashboard.
+const startPage = () => { const p = pageFromPath(); return p && p !== "login" ? p : "Dashboard"; };
 const blankFilters = { search: "", status: "", severity: "", from: "", to: "" };
 const POLL_MS = 15000;        // request lists
 const NOTIFY_POLL_MS = 5000;  // notifications (and their sound) are checked more often
@@ -36,7 +42,7 @@ export default function App() {
   const [showNew, setShowNew] = useState(false);
   const [filters, setFilters] = useState(blankFilters);
   const [toast, setToast] = useState(null);
-  const [activePage, setActivePage] = useState("Dashboard");
+  const [activePage, setActivePage] = useState(startPage);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [passwordDialog, setPasswordDialog] = useState(false); // voluntary "Change password" from the account menu
@@ -138,7 +144,7 @@ export default function App() {
   useEffect(() => {
     if (!user || user.must_change_password) return;
     loadReports(false); loadNotifications();
-    const auto = () => localStorage.getItem("srp_auto_refresh") !== "false";
+    const auto = () => isDisplayMode() || localStorage.getItem("srp_auto_refresh") !== "false"; // the TV display always keeps refreshing
     const stopLists = backgroundInterval(() => { if (auto()) loadReports(true); }, POLL_MS);
     const stopBell = backgroundInterval(() => { if (auto()) loadNotifications(); }, NOTIFY_POLL_MS);
     const onVisible = () => { if (!document.hidden) tabAlert.stop(); if (!document.hidden && auto()) { loadNotifications(); loadReports(true); } }; // catch up the moment the tab is shown again
@@ -156,8 +162,32 @@ export default function App() {
     if (unreadCount === 0) tabAlert.stop();
   }, [unreadCount]);
 
+  /* ---------- address bar <-> page (e.g. /rmbgh-srf/request-history) ---------- */
+  const firstUrlSync = useRef(true);
+  useEffect(() => {
+    if (booting || isDisplayMode()) return; // the TV display keeps its own address
+    if (!user) { go(LOGIN_PATH, true); firstUrlSync.current = true; return; }
+    if (user.must_change_password) return;
+    let page = activePage;
+    if (page === "New Request") { setShowNew(true); page = "Dashboard"; setActivePage(page); } // /new-request opens the form over the Dashboard
+    else if (!pagesFor(user).includes(page)) { page = "Dashboard"; setActivePage(page); }       // a page this account may not open
+    go(pathFor(page), firstUrlSync.current); // replace the first time so Back doesn't land on a redirect
+    firstUrlSync.current = false;
+  }, [booting, user, activePage]);
+  // Browser Back / Forward.
+  useEffect(() => {
+    if (!user || isDisplayMode()) return;
+    const onPop = () => {
+      const p = pageFromPath();
+      if (p && p !== "login" && pagesFor(user).includes(p)) setActivePage(p);
+      else go(pathFor(activePage), true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [user, activePage]);
+
   /* ---------- auth ---------- */
-  const enter = (res) => { saveToken(res.token); setUser(res.user); setActivePage("Dashboard"); };
+  const enter = (res) => { saveToken(res.token); setUser(res.user); }; // keeps the page the address asked for; the effect below falls back to the Dashboard if this person may not open it
   async function login(credentials) { try { enter(await api("/login", { method: "POST", body: JSON.stringify(credentials) })); } catch (e) { notify(e.message, "error"); } }
   async function register(form) { try { return await api("/register", { method: "POST", body: JSON.stringify(form) }); } catch (e) { notify(e.message, "error"); return null; } }
   async function changePassword(payload) {
@@ -262,6 +292,9 @@ export default function App() {
   // Signed in with an admin-issued temporary password: nothing else is usable until a new password is set.
   if (user.must_change_password) return <><div className="min-h-screen bg-slate-50" /><ChangePasswordDialog force onSubmit={changePassword} onSignOut={logout} /><Toast toast={toast} /></>;
 
+  // ?view=display: full-screen monitor for the TV (IT staff only; everyone else just gets the normal portal).
+  if (admin && isDisplayMode()) return <><DisplayBoard reports={reports} /><Toast toast={toast} /></>;
+
   const stamp = () => new Date().toISOString().slice(0, 10);
   let content;
   if (activePage === "Dashboard") content = <PortalDashboard user={user} reports={reports} admin={admin} onNavigate={navigate} onOpen={openReport} />;
@@ -274,6 +307,7 @@ export default function App() {
   else if (!admin && activePage === "My Borrows") content = <MyBorrows notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
   else if (admin && activePage === "Borrow Requests") content = <AdminBorrowRequests notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
   else if (admin && activePage === "Borrow Inventory") content = <AdminBorrowItems notify={notify} />;
+  else if (isSuperAdmin(user) && activePage === "IT Inventory") content = <AdminInventory notify={notify} />;
   else if (isSuperAdmin(user) && activePage === "Settings") content = <AdminSettings notify={notify} />;
   else if (isSuperAdmin(user) && activePage === "Activity Logs") content = <ActivityLogs notify={notify} />;
   else content = <MyReports reports={reports} loading={loading} onOpen={openReport} />;

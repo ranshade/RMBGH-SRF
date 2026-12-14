@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\ServiceRequestController;
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\BorrowController;
+use App\Http\Controllers\Api\InventoryController;
 use App\Http\Middleware\EnsureItAdmin;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureSuperAdmin;
@@ -56,5 +57,10 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
         Route::delete('/users/{user}',[AdminController::class,'deleteUser']);
         Route::get('/activity-logs',[AdminController::class,'activityLogs']);
         Route::get('/settings',[AdminController::class,'settings']);
+        // IT Department's own assets — Super Admin only.
+        Route::get('/inventory',[InventoryController::class,'index']);
+        Route::post('/inventory',[InventoryController::class,'store'])->middleware('throttle:60,1');
+        Route::patch('/inventory/{inventoryAsset}',[InventoryController::class,'update']);
+        Route::delete('/inventory/{inventoryAsset}',[InventoryController::class,'destroy']);
     });
 });
