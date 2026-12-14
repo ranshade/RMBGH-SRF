@@ -198,7 +198,7 @@ class ServiceRequestController extends Controller {
             'sender_role'=>$admin ? $user->role : 'requester','message'=>$data['message'],
         ]);
         ActivityLog::record($user, 'Sent a request message', $serviceRequest->ticket_number);
-        if ($admin) PortalNotification::toUser($serviceRequest->reporter_id, $serviceRequest, 'message', 'New reply from IT', $user->name.': '.$data['message']);
+        if ($admin) PortalNotification::toUser($serviceRequest->reporter_id, $serviceRequest, 'message', 'New reply from IT', ItEmployees::chatName($user->name).': '.$data['message']);
         else PortalNotification::toItStaff($serviceRequest, 'message', 'New message from requester', $user->name.': '.$data['message'], $user->id);
         if ($admin) {
             $changes = [];

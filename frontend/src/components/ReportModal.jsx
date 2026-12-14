@@ -165,7 +165,7 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
           return (
             <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[80%] rounded-xl px-3.5 py-2.5 ${mine ? "bg-neutral-900 text-white" : "border border-neutral-200 bg-neutral-50 text-neutral-900"}`}>
-                {!mine && <div className="mb-0.5 text-[11px] font-semibold">{m.from}</div>}
+                {!mine && <div className="mb-0.5 text-[11px] font-semibold">{m.sender_role === "requester" ? m.from : chatName(m.from)}</div>}
                 <div className="whitespace-pre-wrap break-words text-sm">{m.text}</div>
                 <div className={`mt-1 text-[10px] ${mine ? "text-neutral-300" : "text-neutral-500"}`}>{fmtMsg(m.created_at)}</div>
               </div>
