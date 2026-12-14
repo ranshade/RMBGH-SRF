@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { CircleAlert, Clock3, Hourglass, LoaderCircle, Maximize2, Minimize2, Inbox, CheckCircle2 } from "lucide-react";
+import { BellRing, CircleAlert, Clock3, Hourglass, LoaderCircle, Maximize2, Minimize2, Inbox, CheckCircle2 } from "lucide-react";
 import { Logo } from "@/components/Logo";
-import { categoryOf, elapsed, fmtDate, fmtTime, teamShort } from "@/lib/format";
+import { categoryOf, elapsed, fmtDate, fmtTime, needsAttention, teamShort } from "@/lib/format";
 
 const PAGE_SECONDS = 12;
 const COLS = "grid-cols-[150px_minmax(0,2.2fr)_minmax(0,1.3fr)_120px_160px_190px_90px]";
@@ -51,6 +51,8 @@ export function DisplayBoard({ reports }) {
   const active = useMemo(() => reports.filter((r) => r.status !== "Resolved").sort((a, b) => new Date(b.created_at) - new Date(a.created_at)), [reports]);
   const today = now.toDateString();
   const count = (s) => active.filter((r) => r.status === s).length;
+  // Not answered yet: still Open, or the requester wrote last (same rule as the highlight in the Service Requests list).
+  const waiting = active.filter((r) => needsAttention(r, true)).length;
   const urgent = active.filter((r) => r.severity === "Critical" || r.severity === "High").length;
   const resolvedToday = reports.filter((r) => r.resolved_at && new Date(r.resolved_at).toDateString() === today).length;
 
@@ -87,7 +89,8 @@ export function DisplayBoard({ reports }) {
         </div>
       </header>
 
-      <section className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-5">
+      <section className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-6">
+        <Tile label="Awaiting response" value={waiting} icon={BellRing} tone={waiting ? "border-amber-400 from-amber-100 ring-2 ring-amber-300" : "border-slate-200 from-slate-50"} chip={waiting ? "bg-amber-400 text-white" : "bg-slate-100 text-slate-500"} />
         <Tile label="Open · not yet taken" value={count("Open")} icon={Inbox} tone="border-sky-200 from-sky-50" chip="bg-sky-100 text-sky-700" />
         <Tile label="In progress" value={count("In progress")} icon={LoaderCircle} tone="border-amber-200 from-amber-50" chip="bg-amber-100 text-amber-700" />
         <Tile label="Waiting for user" value={count("Waiting for user")} icon={Hourglass} tone="border-teal-200 from-teal-50" chip="bg-teal-100 text-teal-700" />
@@ -101,17 +104,17 @@ export function DisplayBoard({ reports }) {
         </div>
         {rows.length === 0 ? (
           <div className="grid h-64 place-items-center text-center"><div><CheckCircle2 size={56} className="mx-auto text-emerald-500" /><div className="mt-3 text-2xl font-semibold">All clear</div><div className="text-slate-500">No active service requests right now.</div></div></div>
-        ) : rows.map((r) => (
-          <div key={r.ticket_number} className={`grid ${COLS} items-center gap-4 border-b border-slate-100 px-6 py-3 last:border-b-0`} style={{ minHeight: 74 }}>
+        ) : rows.map((r) => { const pending = needsAttention(r, true); return (
+          <div key={r.ticket_number} className={`grid ${COLS} items-center gap-4 border-b border-l-8 border-b-slate-100 px-6 py-3 last:border-b-0 ${pending ? "border-l-amber-400 bg-amber-50" : "border-l-transparent"}`} style={{ minHeight: 74 }}>
             <div className="font-mono text-sm text-slate-500">{r.ticket_number}</div>
-            <div className="min-w-0"><div className="truncate text-lg font-semibold text-slate-900">{r.title}</div><div className="truncate text-sm text-slate-500">{[teamShort(r), categoryOf(r)].filter(Boolean).join(" · ")}</div></div>
+            <div className="min-w-0"><div className="truncate text-lg font-semibold text-slate-900">{r.title}</div><div className="truncate text-sm text-slate-500">{[teamShort(r), categoryOf(r)].filter(Boolean).join(" · ")}</div>{pending && <div className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-950"><span className="h-2 w-2 animate-pulse rounded-full bg-amber-950" />{r.status === "Open" ? "No response yet" : "Awaiting reply"}</div>}</div>
             <div className="min-w-0"><div className="truncate text-base font-medium text-slate-800">{r.reporter}</div><div className="truncate text-sm text-slate-500">{r.department}</div></div>
             <div><span className={`inline-block rounded-full border px-3.5 py-1 text-sm font-semibold ${PRIORITY[r.severity] || PRIORITY.Low}`}>{r.severity}</span></div>
             <div><span className={`inline-block rounded-full border px-3.5 py-1 text-sm font-semibold ${STATUS[r.status] || "border-slate-200 bg-slate-50 text-slate-600"}`}>{r.status}</span></div>
             <div><div className="text-base font-medium text-slate-800">{fmtDate(r.created_at)}</div><div className="text-sm text-slate-500">{fmtTime(r.created_at)}</div></div>
             <div className="text-right text-lg font-bold tabular-nums text-slate-700">{elapsed(r.created_at, now.getTime())}</div>
           </div>
-        ))}
+        ); })}
       </section>
 
       <footer className="mt-4 flex items-center justify-between text-sm text-slate-500">

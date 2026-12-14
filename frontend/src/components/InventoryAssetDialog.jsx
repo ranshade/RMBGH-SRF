@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Package } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -6,83 +6,125 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormAlert, FormField } from "@/components/FormField";
-import { ASSET_CATEGORIES, ASSET_STATUSES } from "@/lib/inventory";
-import { todayISO } from "@/lib/borrow";
+import { ComboSelect, canonical, uniqueOptions } from "@/components/ComboSelect";
+import { ASSET_STATUSES, ASSET_TYPES, CONNECTIONS, POWER_SUPPLIES, isUps } from "@/lib/inventory";
 import { useSubmit } from "@/lib/useSubmit";
-import { hasLetter, integerBetween, maxLength, minLength, normalizeSpaces, oneOf, pattern, required, useForm } from "@/lib/validation";
+import { integerBetween, maxLength, minLength, normalizeSpaces, oneOf, pattern, required, useForm } from "@/lib/validation";
 
-const notFuture = (label) => (v) => (v && v > todayISO() ? `${label} cannot be in the future.` : undefined);
+const YEAR_MAX = new Date().getFullYear() + 1;
+const blankish = (s) => { const v = normalizeSpaces(s); return !v || /^(n\/?a|none|-+)$/i.test(v) ? null : v; }; // "n/a" in the old sheet = no value
 
-/** Super Admin: add (asset = null) or edit an IT Department asset. onSave(payload, asset) must throw on failure. */
-export function InventoryAssetDialog({ asset, onClose, onSave }) {
+/** Super Admin: add (asset = null) or edit an IT Department unit, laid out like the Excel inventory. onSave(payload, asset) must throw on failure. */
+export function InventoryAssetDialog({ asset, assets = [], onClose, onSave }) {
   const { busy, serverError, run } = useSubmit(onClose);
   const editing = !!asset;
+  // Dropdown choices: what is already in the inventory (plus a few starters). New values can still be typed.
+  const opts = useMemo(() => {
+    const of = (key, ...seed) => uniqueOptions(seed, assets.map((a) => a[key]));
+    return { department: of("department"), category: of("category", ASSET_TYPES), brand: of("brand"), os: of("os"), processor: of("processor"), memory: of("memory"), storage: of("storage"), connection: of("connection", CONNECTIONS), power_supply: of("power_supply", POWER_SUPPLIES) };
+  }, [assets]);
+
   const form = useForm({
-    name: asset?.name || "", category: asset?.category || "", brand_model: asset?.brand_model || "", serial_no: asset?.serial_no || "",
-    asset_tag: asset?.asset_tag || "", quantity: String(asset?.quantity ?? 1), status: asset?.status || "In use",
-    location: asset?.location || "", assigned_to: asset?.assigned_to || "", date_acquired: asset?.date_acquired || "", remarks: asset?.remarks || "",
+    department: asset?.department || "", category: asset?.category || "", brand: asset?.brand || "", brand_model: asset?.brand_model || "",
+    asset_tag: asset?.asset_tag || "", serial_no: asset?.serial_no || "", os: asset?.os || "", processor: asset?.processor || "",
+    memory: asset?.memory || "", storage: asset?.storage || "", year: asset?.year ? String(asset.year) : "", connection: asset?.connection || "",
+    power_supply: asset?.power_supply || "", ups_serial_no: asset?.ups_serial_no || "", ups_description: asset?.ups_description || "",
+    assigned_to: asset?.assigned_to || "", status: asset?.status || "In use", name: asset?.name && asset.name !== [asset.brand, asset.brand_model].filter(Boolean).join(" ") && asset.name !== asset.category ? asset.name : "",
+    quantity: String(asset?.quantity ?? 1), remarks: asset?.remarks || "",
   }, () => ({
-    name: [required("Name"), minLength("Name", 2), maxLength("Name", 120), hasLetter("Name")],
-    category: [required("Category"), minLength("Category", 2), maxLength("Category", 60)],
-    brand_model: [maxLength("Brand / model", 120)],
-    serial_no: [maxLength("Serial no.", 80)],
-    asset_tag: [maxLength("Asset tag", 60), pattern(/^[A-Za-z0-9._\- ]+$/, "Asset tag may only contain letters, numbers, spaces, periods, underscores, or hyphens.")],
-    quantity: [required("Quantity"), integerBetween("Quantity", 1, 10000)],
-    status: [oneOf("status", ASSET_STATUSES)],
-    location: [maxLength("Location", 120)],
-    assigned_to: [maxLength("Assigned to", 120)],
-    date_acquired: [notFuture("Date acquired")],
+    department: [required("Department"), minLength("Department", 2), maxLength("Department", 120)],
+    category: [required("Type"), maxLength("Type", 60)],
+    brand: [maxLength("Brand", 80)], brand_model: [maxLength("Model", 120)],
+    asset_tag: [maxLength("Property no.", 60), pattern(/^[A-Za-z0-9._\-\/ ]+$/, "Property no. may only contain letters, numbers, spaces, periods, slashes, underscores, or hyphens.")],
+    serial_no: [maxLength("Serial no.", 80)], os: [maxLength("OS", 80)], processor: [maxLength("Processor", 120)],
+    memory: [maxLength("Memory", 40)], storage: [maxLength("Storage", 60)],
+    year: [integerBetween("Year", 1990, YEAR_MAX)],
+    connection: [maxLength("Connection", 40)], power_supply: [maxLength("Power supply", 40)],
+    ups_serial_no: [maxLength("UPS serial no.", 80)], ups_description: [maxLength("UPS description", 120)],
+    assigned_to: [maxLength("User", 120)], status: [oneOf("status", ASSET_STATUSES)],
+    name: [maxLength("Name", 120)], quantity: [required("Quantity"), integerBetween("Quantity", 1, 10000)],
     remarks: [maxLength("Remarks", 1000)],
   }));
-  const clean = (s) => normalizeSpaces(s) || null;
+
+  const pick = (key, v) => canonical(normalizeSpaces(v), opts[key]) || null; // reuse the spelling that already exists
   const submit = form.handleSubmit((v) => run(() => onSave({
-    name: normalizeSpaces(v.name), category: normalizeSpaces(v.category), brand_model: clean(v.brand_model), serial_no: clean(v.serial_no), asset_tag: clean(v.asset_tag),
-    quantity: Number(v.quantity), status: v.status, location: clean(v.location), assigned_to: clean(v.assigned_to),
-    date_acquired: v.date_acquired || null, remarks: v.remarks.trim() || null,
+    department: pick("department", v.department), category: pick("category", v.category), brand: pick("brand", v.brand), brand_model: normalizeSpaces(v.brand_model) || null,
+    asset_tag: blankish(v.asset_tag), serial_no: blankish(v.serial_no), os: pick("os", v.os), processor: pick("processor", v.processor),
+    memory: pick("memory", v.memory), storage: pick("storage", v.storage), year: v.year ? Number(v.year) : null,
+    connection: pick("connection", v.connection), power_supply: pick("power_supply", v.power_supply),
+    ups_serial_no: isUps(v.power_supply) ? blankish(v.ups_serial_no) : null, ups_description: isUps(v.power_supply) ? normalizeSpaces(v.ups_description) || null : null,
+    assigned_to: normalizeSpaces(v.assigned_to) || null, status: v.status, name: normalizeSpaces(v.name) || null,
+    quantity: Number(v.quantity), remarks: v.remarks.trim() || null,
   }, asset)));
+
   const optional = <span className="font-normal text-slate-400">(optional)</span>;
+  const combo = (name, label, o = {}) => (
+    <FormField id={name} label={o.required ? label : <>{label} {optional}</>} required={o.required} error={form.shown(name)}>
+      <ComboSelect form={form} name={name} options={opts[name]} placeholder={`Select ${label.toLowerCase()}`} newPlaceholder={o.hint} maxLength={o.max} />
+    </FormField>
+  );
+  const text = (name, label, o = {}) => (
+    <FormField id={name} label={<>{label} {optional}</>} error={form.shown(name)}><Input {...form.bind(name)} maxLength={o.max} placeholder={o.hint} /></FormField>
+  );
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent aria-describedby="asset-desc" className="max-h-[92vh] max-w-2xl overflow-y-auto">
+      <DialogContent aria-describedby="asset-desc" className="max-h-[92vh] max-w-3xl overflow-y-auto">
         <form onSubmit={submit} noValidate className="space-y-4">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Package size={18} className="text-brand" /> {editing ? "Edit asset" : "Add asset"}</DialogTitle>
-            <DialogDescription id="asset-desc">{editing ? "Update the details of this IT Department asset." : "Record an asset held by the IT Department."}</DialogDescription>
+            <DialogTitle className="flex items-center gap-2"><Package size={18} className="text-brand" /> {editing ? "Edit unit" : "Add unit"}</DialogTitle>
+            <DialogDescription id="asset-desc">{editing ? "Update the details of this IT Department unit." : "Record a unit held by the IT Department, like a row in the Excel inventory."}</DialogDescription>
           </DialogHeader>
-          <FormField id="name" label="Name" required error={form.shown("name")}><Input {...form.bind("name")} autoFocus maxLength={120} placeholder="e.g. Dell Latitude 5420" /></FormField>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="category" label="Category" required error={form.shown("category")}>
-              <Input {...form.bind("category")} list="asset-categories" maxLength={60} placeholder="e.g. Laptop" />
-              <datalist id="asset-categories">{ASSET_CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
-            </FormField>
-            <FormField id="brand_model" label={<>Brand / model {optional}</>} error={form.shown("brand_model")}><Input {...form.bind("brand_model")} maxLength={120} placeholder="e.g. Dell / Latitude 5420" /></FormField>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="serial_no" label={<>Serial no. {optional}</>} error={form.shown("serial_no")}><Input {...form.bind("serial_no")} maxLength={80} /></FormField>
-            <FormField id="asset_tag" label={<>Asset tag {optional}</>} error={form.shown("asset_tag")}><Input {...form.bind("asset_tag")} maxLength={60} placeholder="e.g. IT-LT-001" /></FormField>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            {combo("department", "Department", { required: true, max: 120, hint: "e.g. Accounting/Finance" })}
+            {combo("category", "Type", { required: true, max: 60, hint: "e.g. Desktop" })}
+            {combo("brand", "Description (brand)", { max: 80, hint: "e.g. ACER" })}
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
-            <FormField id="quantity" label="Quantity" required error={form.shown("quantity")}><Input {...form.bind("quantity")} type="number" inputMode="numeric" min={1} max={10000} /></FormField>
+            {text("brand_model", "Model", { max: 120, hint: "e.g. Aspire C24" })}
+            {text("asset_tag", "Property no.", { max: 60, hint: "e.g. 2021-05-03-3593-01-4422" })}
+            {text("serial_no", "Serial no.", { max: 80 })}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {combo("os", "OS", { max: 80, hint: "e.g. Windows 11 Pro" })}
+            {combo("processor", "Processor", { max: 120, hint: "e.g. Intel Core i5 (10th Gen)" })}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {combo("memory", "Memory", { max: 40, hint: "e.g. 8GB" })}
+            {combo("storage", "Storage", { max: 60, hint: "e.g. 1TB HDD" })}
+            <FormField id="year" label={<>Year {optional}</>} error={form.shown("year")}><Input {...form.bind("year")} type="number" inputMode="numeric" min={1990} max={YEAR_MAX} placeholder="e.g. 2024" /></FormField>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {combo("connection", "Connection", { max: 40, hint: "e.g. WiFi" })}
+            {combo("power_supply", "Power supply", { max: 40, hint: "e.g. UPS" })}
+          </div>
+          {isUps(form.values.power_supply) && (
+            <div className="grid gap-4 rounded-xl border border-sky-100 bg-sky-50/40 p-3 sm:grid-cols-2">
+              {text("ups_serial_no", "UPS serial no.", { max: 80 })}
+              {text("ups_description", "UPS description", { max: 120, hint: "e.g. KEBOS 650V" })}
+            </div>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {text("assigned_to", "User", { max: 120, hint: "Who uses this unit" })}
             <FormField id="status" label="Status" required error={form.shown("status")}>
               <Select {...form.bindSelect("status")}>
                 <SelectTrigger {...form.triggerProps("status")}><SelectValue /></SelectTrigger>
                 <SelectContent>{ASSET_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
-            <FormField id="date_acquired" label={<>Date acquired {optional}</>} error={form.shown("date_acquired")}><Input {...form.bind("date_acquired")} type="date" max={todayISO()} /></FormField>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="location" label={<>Location {optional}</>} error={form.shown("location")}><Input {...form.bind("location")} maxLength={120} placeholder="e.g. IT storage room" /></FormField>
-            <FormField id="assigned_to" label={<>Assigned to / held by {optional}</>} error={form.shown("assigned_to")}><Input {...form.bind("assigned_to")} maxLength={120} placeholder="e.g. IT staff name" /></FormField>
+          <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+            {text("name", "Label", { max: 120, hint: "Leave blank to use brand + model" })}
+            <FormField id="quantity" label="Quantity" required error={form.shown("quantity")} hint="1 per unit"><Input {...form.bind("quantity")} type="number" inputMode="numeric" min={1} max={10000} /></FormField>
           </div>
           <FormField id="remarks" label={<>Remarks {optional}</>} error={form.shown("remarks")} hint={`${form.values.remarks.length}/1000`}>
-            <Textarea {...form.bind("remarks")} rows={3} maxLength={1000} className="resize-none" placeholder="Condition, accessories, warranty, notes…" />
+            <Textarea {...form.bind("remarks")} rows={2} maxLength={1000} className="resize-none" placeholder="Condition, accessories, notes…" />
           </FormField>
           <FormAlert>{serverError}</FormAlert>
           <DialogFooter>
             <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Add asset"}</Button>
+            <Button type="submit" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Add unit"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
