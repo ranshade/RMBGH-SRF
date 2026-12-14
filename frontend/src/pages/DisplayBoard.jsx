@@ -83,9 +83,9 @@ export function DisplayBoard({ reports }) {
             <div className="text-4xl font-bold tabular-nums leading-none text-brand">{now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" })}</div>
             <div className="mt-1 text-sm text-slate-500">{now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</div>
           </div>
-          <button type="button" onClick={toggleFullscreen} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
+          {/* <button type="button" onClick={toggleFullscreen} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
             {fullscreen ? <><Minimize2 size={16} /> Exit full screen</> : <><Maximize2 size={16} /> Full screen</>}
-          </button>
+          </button> */}
         </div>
       </header>
 
