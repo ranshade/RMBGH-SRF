@@ -1,13 +1,15 @@
 import React, { useMemo } from "react";
 import { Package } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogBody, DialogSection, FOOTER_BAR, FORM_COLUMN, HEADER_BAR, SCROLL_DIALOG, TitleTile } from "@/components/DialogParts";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormAlert, FormField } from "@/components/FormField";
 import { ComboSelect, canonical, uniqueOptions } from "@/components/ComboSelect";
-import { ASSET_STATUSES, ASSET_TYPES, CONNECTIONS, POWER_SUPPLIES, isUps } from "@/lib/inventory";
+import { ASSET_STATUSES } from "@/lib/inventory";
 import { useSubmit } from "@/lib/useSubmit";
 import { integerBetween, maxLength, minLength, normalizeSpaces, oneOf, pattern, required, useForm } from "@/lib/validation";
 
@@ -18,10 +20,10 @@ const blankish = (s) => { const v = normalizeSpaces(s); return !v || /^(n\/?a|no
 export function InventoryAssetDialog({ asset, assets = [], onClose, onSave }) {
   const { busy, serverError, run } = useSubmit(onClose);
   const editing = !!asset;
-  // Dropdown choices: what is already in the inventory (plus a few starters). New values can still be typed.
+  // Dropdown choices are only what is already in the inventory (no preset lists). A value that exists is never added twice; new ones can still be typed.
   const opts = useMemo(() => {
     const of = (key, ...seed) => uniqueOptions(seed, assets.map((a) => a[key]));
-    return { department: of("department"), category: of("category", ASSET_TYPES), brand: of("brand"), os: of("os"), processor: of("processor"), memory: of("memory"), storage: of("storage"), connection: of("connection", CONNECTIONS), power_supply: of("power_supply", POWER_SUPPLIES) };
+    return { department: of("department"), category: of("category"), brand: of("brand"), os: of("os"), processor: of("processor"), memory: of("memory"), storage: of("storage"), connection: of("connection"), power_supply: of("power_supply") };
   }, [assets]);
 
   const form = useForm({
@@ -40,7 +42,7 @@ export function InventoryAssetDialog({ asset, assets = [], onClose, onSave }) {
     memory: [maxLength("Memory", 40)], storage: [maxLength("Storage", 60)],
     year: [integerBetween("Year", 1990, YEAR_MAX)],
     connection: [maxLength("Connection", 40)], power_supply: [maxLength("Power supply", 40)],
-    ups_serial_no: [maxLength("UPS serial no.", 80)], ups_description: [maxLength("UPS description", 120)],
+    ups_serial_no: [maxLength("Power supply serial no.", 80)], ups_description: [maxLength("Power supply description", 120)],
     assigned_to: [maxLength("User", 120)], status: [oneOf("status", ASSET_STATUSES)],
     name: [maxLength("Name", 120)], quantity: [required("Quantity"), integerBetween("Quantity", 1, 10000)],
     remarks: [maxLength("Remarks", 1000)],
@@ -52,12 +54,13 @@ export function InventoryAssetDialog({ asset, assets = [], onClose, onSave }) {
     asset_tag: blankish(v.asset_tag), serial_no: blankish(v.serial_no), os: pick("os", v.os), processor: pick("processor", v.processor),
     memory: pick("memory", v.memory), storage: pick("storage", v.storage), year: v.year ? Number(v.year) : null,
     connection: pick("connection", v.connection), power_supply: pick("power_supply", v.power_supply),
-    ups_serial_no: isUps(v.power_supply) ? blankish(v.ups_serial_no) : null, ups_description: isUps(v.power_supply) ? normalizeSpaces(v.ups_description) || null : null,
+    ups_serial_no: blankish(v.ups_serial_no), ups_description: normalizeSpaces(v.ups_description) || null,
     assigned_to: normalizeSpaces(v.assigned_to) || null, status: v.status, name: normalizeSpaces(v.name) || null,
     quantity: Number(v.quantity), remarks: v.remarks.trim() || null,
   }, asset)));
 
   const optional = <span className="font-normal text-slate-400">(optional)</span>;
+  const span2 = (node) => <div className="sm:col-span-2">{node}</div>;
   const combo = (name, label, o = {}) => (
     <FormField id={name} label={o.required ? label : <>{label} {optional}</>} required={o.required} error={form.shown(name)}>
       <ComboSelect form={form} name={name} options={opts[name]} placeholder={`Select ${label.toLowerCase()}`} newPlaceholder={o.hint} maxLength={o.max} />
@@ -69,60 +72,72 @@ export function InventoryAssetDialog({ asset, assets = [], onClose, onSave }) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent aria-describedby="asset-desc" className="max-h-[92vh] max-w-3xl overflow-y-auto">
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Package size={18} className="text-brand" /> {editing ? "Edit unit" : "Add unit"}</DialogTitle>
-            <DialogDescription id="asset-desc">{editing ? "Update the details of this IT Department unit." : "Record a unit held by the IT Department, like a row in the Excel inventory."}</DialogDescription>
+      <DialogContent aria-describedby="asset-desc" className={cn(SCROLL_DIALOG, "max-w-3xl")}>
+        <form onSubmit={submit} noValidate className={FORM_COLUMN}>
+          <DialogHeader className={HEADER_BAR}>
+            <div className="flex items-center gap-3">
+              <TitleTile icon={Package} />
+              <div className="min-w-0">
+                <DialogTitle className="leading-tight">{editing ? "Edit unit" : "Add unit"}</DialogTitle>
+                <DialogDescription id="asset-desc" className="mt-1">{editing ? "Update the details of this IT Department unit." : "Record a unit held by the IT Department, like a row in the Excel inventory."}</DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            {combo("department", "Department", { required: true, max: 120, hint: "e.g. Accounting/Finance" })}
-            {combo("category", "Type", { required: true, max: 60, hint: "e.g. Desktop" })}
-            {combo("brand", "Description (brand)", { max: 80, hint: "e.g. ACER" })}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {text("brand_model", "Model", { max: 120, hint: "e.g. Aspire C24" })}
-            {text("asset_tag", "Property no.", { max: 60, hint: "e.g. 2021-05-03-3593-01-4422" })}
-            {text("serial_no", "Serial no.", { max: 80 })}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {combo("os", "OS", { max: 80, hint: "e.g. Windows 11 Pro" })}
-            {combo("processor", "Processor", { max: 120, hint: "e.g. Intel Core i5 (10th Gen)" })}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {combo("memory", "Memory", { max: 40, hint: "e.g. 8GB" })}
-            {combo("storage", "Storage", { max: 60, hint: "e.g. 1TB HDD" })}
-            <FormField id="year" label={<>Year {optional}</>} error={form.shown("year")}><Input {...form.bind("year")} type="number" inputMode="numeric" min={1990} max={YEAR_MAX} placeholder="e.g. 2024" /></FormField>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {combo("connection", "Connection", { max: 40, hint: "e.g. WiFi" })}
-            {combo("power_supply", "Power supply", { max: 40, hint: "e.g. UPS" })}
-          </div>
-          {isUps(form.values.power_supply) && (
-            <div className="grid gap-4 rounded-xl border border-sky-100 bg-sky-50/40 p-3 sm:grid-cols-2">
-              {text("ups_serial_no", "UPS serial no.", { max: 80 })}
-              {text("ups_description", "UPS description", { max: 120, hint: "e.g. KEBOS 650V" })}
-            </div>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            {text("assigned_to", "User", { max: 120, hint: "Who uses this unit" })}
-            <FormField id="status" label="Status" required error={form.shown("status")}>
-              <Select {...form.bindSelect("status")}>
-                <SelectTrigger {...form.triggerProps("status")}><SelectValue /></SelectTrigger>
-                <SelectContent>{ASSET_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-              </Select>
-            </FormField>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
-            {text("name", "Label", { max: 120, hint: "Leave blank to use brand + model" })}
-            <FormField id="quantity" label="Quantity" required error={form.shown("quantity")} hint="1 per unit"><Input {...form.bind("quantity")} type="number" inputMode="numeric" min={1} max={10000} /></FormField>
-          </div>
-          <FormField id="remarks" label={<>Remarks {optional}</>} error={form.shown("remarks")} hint={`${form.values.remarks.length}/1000`}>
-            <Textarea {...form.bind("remarks")} rows={2} maxLength={1000} className="resize-none" placeholder="Condition, accessories, notes…" />
-          </FormField>
-          <FormAlert>{serverError}</FormAlert>
-          <DialogFooter>
+          <DialogBody>
+            <DialogSection title="Identification">
+              <div className="grid gap-4 sm:grid-cols-3">
+                {combo("department", "Department", { required: true, max: 120, hint: "e.g. Accounting/Finance" })}
+                {combo("category", "Type", { required: true, max: 60, hint: "e.g. Desktop" })}
+                {combo("brand", "Description (brand)", { max: 80, hint: "e.g. ACER" })}
+                {text("brand_model", "Model", { max: 120, hint: "e.g. Aspire C24" })}
+                {text("asset_tag", "Property no.", { max: 60, hint: "e.g. 2021-05-03-3593-01-4422" })}
+                {text("serial_no", "Serial no.", { max: 80 })}
+              </div>
+            </DialogSection>
+
+            <DialogSection title="Specifications">
+              <div className="grid gap-4 sm:grid-cols-3">
+                {combo("os", "OS", { max: 80, hint: "e.g. Windows 11 Pro" })}
+                {combo("memory", "Memory", { max: 40, hint: "e.g. 8GB" })}
+                {combo("storage", "Storage", { max: 60, hint: "e.g. 1TB HDD" })}
+                {span2(combo("processor", "Processor", { max: 120, hint: "e.g. Intel Core i5 (10th Gen)" }))}
+                <FormField id="year" label={<>Year {optional}</>} error={form.shown("year")}><Input {...form.bind("year")} type="number" inputMode="numeric" min={1990} max={YEAR_MAX} placeholder="e.g. 2024" /></FormField>
+              </div>
+            </DialogSection>
+
+            <DialogSection title="Network & power supply">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {combo("connection", "Connection", { max: 40, hint: "e.g. WiFi" })}
+                {combo("power_supply", "Power supply", { max: 40, hint: "e.g. UPS" })}
+                {text("ups_serial_no", "Power supply serial no.", { max: 80 })}
+                {text("ups_description", "Power supply description", { max: 120, hint: "e.g. KEBOS 650V" })}
+              </div>
+            </DialogSection>
+
+            <DialogSection title="Assignment">
+              <div className="grid gap-4 sm:grid-cols-3">
+                {text("assigned_to", "User", { max: 120, hint: "Who uses this unit" })}
+                <FormField id="status" label="Status" required error={form.shown("status")}>
+                  <Select {...form.bindSelect("status")}>
+                    <SelectTrigger {...form.triggerProps("status")}><SelectValue /></SelectTrigger>
+                    <SelectContent>{ASSET_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                  </Select>
+                </FormField>
+                <FormField id="quantity" label="Quantity" required error={form.shown("quantity")} hint="1 per unit"><Input {...form.bind("quantity")} type="number" inputMode="numeric" min={1} max={10000} /></FormField>
+                <div className="sm:col-span-3">{text("name", "Label", { max: 120, hint: "Leave blank to use brand + model" })}</div>
+              </div>
+            </DialogSection>
+
+            <DialogSection title="Remarks">
+              <FormField id="remarks" label={<span className="sr-only">Remarks</span>} error={form.shown("remarks")} hint={`${form.values.remarks.length}/1000`}>
+                <Textarea {...form.bind("remarks")} rows={3} maxLength={1000} className="resize-none" placeholder="Condition, accessories, notes…" />
+              </FormField>
+            </DialogSection>
+            <FormAlert>{serverError}</FormAlert>
+          </DialogBody>
+
+          <DialogFooter className={FOOTER_BAR}>
             <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Add unit"}</Button>
           </DialogFooter>

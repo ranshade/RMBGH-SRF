@@ -60,6 +60,8 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
         // IT Department's own assets — Super Admin only.
         Route::get('/inventory',[InventoryController::class,'index']);
         Route::post('/inventory',[InventoryController::class,'store'])->middleware('throttle:60,1');
+        Route::post('/inventory/import',[InventoryController::class,'import'])->middleware('throttle:20,1');
+        Route::post('/inventory/bulk-delete',[InventoryController::class,'bulkDelete'])->middleware('throttle:20,1');
         Route::patch('/inventory/{inventoryAsset}',[InventoryController::class,'update']);
         Route::delete('/inventory/{inventoryAsset}',[InventoryController::class,'destroy']);
     });

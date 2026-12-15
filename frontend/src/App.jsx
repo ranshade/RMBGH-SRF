@@ -25,7 +25,10 @@ import { AdminBorrowItems } from "@/pages/AdminBorrowItems";
 import { AdminInventory } from "@/pages/AdminInventory";
 import { DisplayBoard } from "@/pages/DisplayBoard";
 import { isDisplayMode } from "@/lib/display";
+import { LOGIN_PATH, go, pageFromPath, pagesFor, pathFor } from "@/lib/router";
 
+// The page named in the address (for example /rmbgh-srf/request-history); anything else starts on the Dashboard.
+const startPage = () => { const p = pageFromPath(); return p && p !== "login" ? p : "Dashboard"; };
 const blankFilters = { search: "", status: "", severity: "", from: "", to: "" };
 const POLL_MS = 15000;        // request lists
 const NOTIFY_POLL_MS = 5000;  // notifications (and their sound) are checked more often
@@ -39,7 +42,7 @@ export default function App() {
   const [showNew, setShowNew] = useState(false);
   const [filters, setFilters] = useState(blankFilters);
   const [toast, setToast] = useState(null);
-  const [activePage, setActivePage] = useState("Dashboard");
+  const [activePage, setActivePage] = useState(startPage);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [passwordDialog, setPasswordDialog] = useState(false); // voluntary "Change password" from the account menu
@@ -159,8 +162,32 @@ export default function App() {
     if (unreadCount === 0) tabAlert.stop();
   }, [unreadCount]);
 
+  /* ---------- address bar <-> page (e.g. /rmbgh-srf/request-history) ---------- */
+  const firstUrlSync = useRef(true);
+  useEffect(() => {
+    if (booting || isDisplayMode()) return; // the TV display keeps its own address
+    if (!user) { go(LOGIN_PATH, true); firstUrlSync.current = true; return; }
+    if (user.must_change_password) return;
+    let page = activePage;
+    if (page === "New Request") { setShowNew(true); page = "Dashboard"; setActivePage(page); } // /new-request opens the form over the Dashboard
+    else if (!pagesFor(user).includes(page)) { page = "Dashboard"; setActivePage(page); }       // a page this account may not open
+    go(pathFor(page), firstUrlSync.current); // replace the first time so Back doesn't land on a redirect
+    firstUrlSync.current = false;
+  }, [booting, user, activePage]);
+  // Browser Back / Forward.
+  useEffect(() => {
+    if (!user || isDisplayMode()) return;
+    const onPop = () => {
+      const p = pageFromPath();
+      if (p && p !== "login" && pagesFor(user).includes(p)) setActivePage(p);
+      else go(pathFor(activePage), true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [user, activePage]);
+
   /* ---------- auth ---------- */
-  const enter = (res) => { saveToken(res.token); setUser(res.user); setActivePage("Dashboard"); };
+  const enter = (res) => { saveToken(res.token); setUser(res.user); }; // keeps the page the address asked for; the effect below falls back to the Dashboard if this person may not open it
   async function login(credentials) { try { enter(await api("/login", { method: "POST", body: JSON.stringify(credentials) })); } catch (e) { notify(e.message, "error"); } }
   async function register(form) { try { return await api("/register", { method: "POST", body: JSON.stringify(form) }); } catch (e) { notify(e.message, "error"); return null; } }
   async function changePassword(payload) {
