@@ -3,6 +3,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\InventoryAsset;
+use App\Models\InventoryCategory;
+use App\Models\InventoryPmLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -22,6 +24,20 @@ class InventoryController extends Controller {
         return response()->json(['data' => $assets->map(fn($a) => $this->shape($a))->values()]);
     }
 
+    public function categories() {
+        return response()->json(['data' => InventoryCategory::orderBy('id')->pluck('name')]);
+    }
+
+    public function storeCategory(Request $request) {
+        $request->merge(['name' => mb_strtoupper(trim(preg_replace('/\s+/', ' ', (string)$request->input('name'))))]);
+        if (preg_match(InventoryCategory::PC_TYPES, $request->input('name'))) return response()->json(['message' => 'That type is already under PC.'], 422);
+        $data = $request->validate(['name' => ['required','string','min:2','max:60', Rule::unique('inventory_categories','name')]],
+            ['name.unique' => 'That category already exists.']);
+        $category = InventoryCategory::create($data);
+        ActivityLog::record($request->user(), 'Added IT inventory category', $category->name);
+        return response()->json(['data' => $category->name], 201);
+    }
+
     public function store(Request $request) {
         $asset = InventoryAsset::create($this->validated($request));
         ActivityLog::record($request->user(), 'Added IT inventory asset', $asset->name);
@@ -30,6 +46,7 @@ class InventoryController extends Controller {
 
     public function update(Request $request, InventoryAsset $inventoryAsset) {
         $inventoryAsset->update($this->validated($request, $inventoryAsset));
+        if ($inventoryAsset->wasChanged('pm_interval_months')) $inventoryAsset->update(['next_pm_due_on' => null]); // new schedule = count again from the last PM
         ActivityLog::record($request->user(), 'Updated IT inventory asset', $inventoryAsset->name);
         return response()->json(['data' => $this->shape($inventoryAsset->fresh())]);
     }
@@ -39,6 +56,102 @@ class InventoryController extends Controller {
         $inventoryAsset->delete();
         ActivityLog::record($request->user(), 'Deleted IT inventory asset', $name);
         return response()->json(['message' => 'Asset deleted.']);
+    }
+
+    /* ------------------------------------------------------------------ preventive maintenance */
+
+    /** History of PM visits for one unit, newest first. */
+    public function pmLogs(InventoryAsset $inventoryAsset) {
+        $logs = $inventoryAsset->pmLogs()->orderByDesc('performed_on')->orderByDesc('id')->limit(50)->get();
+        return response()->json(['data' => $logs->map(fn($l) => ['id'=>$l->id,'performed_on'=>$l->performed_on->toDateString(),'performed_by'=>$l->performed_by,'result'=>$l->result,'notes'=>$l->notes,'reference_no'=>$l->reference_no,'has_report'=>!empty($l->checklist)])->values()]);
+    }
+
+    /** Every PM report, newest first (list view: no signatures or checklist rows). */
+    public function pmReports() {
+        $logs = InventoryPmLog::with('asset')->orderByDesc('performed_on')->orderByDesc('id')->limit(1000)->get();
+        return response()->json(['data' => $logs->map(fn($l) => $this->shapeReport($l, false))->values()]);
+    }
+
+    /** One full report, including checklist and signatures, for viewing or printing. */
+    public function pmReport(InventoryPmLog $inventoryPmLog) {
+        return response()->json(['data' => $this->shapeReport($inventoryPmLog->load('asset'), true)]);
+    }
+
+    public function logPm(Request $request, InventoryAsset $inventoryAsset) {
+        abort_if($inventoryAsset->status === 'Disposed', 422, 'A disposed unit has no preventive maintenance.');
+        $logs = $this->recordPm(collect([$inventoryAsset]), $this->pmData($request), $request->user());
+        return response()->json(['data' => $this->shape($inventoryAsset->fresh()), 'report_id' => $logs->first()->id], 201);
+    }
+
+    /** One PM visit covering many units (for example a whole department done in one day). */
+    public function bulkLogPm(Request $request) {
+        $data = $this->pmData($request, true);
+        $assets = InventoryAsset::whereIn('id', $data['ids'])->where('status', '!=', 'Disposed')->get();
+        abort_if($assets->isEmpty(), 422, 'None of the selected units can have preventive maintenance logged.');
+        $this->recordPm($assets, $data, $request->user());
+        return response()->json(['data' => $assets->map(fn($a) => $this->shape($a->fresh()))->values()], 201);
+    }
+
+    public function destroyPmLog(Request $request, InventoryPmLog $inventoryPmLog) {
+        $asset = $inventoryPmLog->asset;
+        $inventoryPmLog->delete();
+        $this->syncPm($asset);
+        ActivityLog::record($request->user(), 'Deleted IT inventory PM record', $asset->name);
+        return response()->json(['data' => $this->shape($asset->fresh())]);
+    }
+
+    private function pmData(Request $request, bool $bulk = false): array {
+        $rules = ['performed_on' => ['required','date_format:Y-m-d','before_or_equal:today'], 'performed_by' => ['nullable','string','max:120'],
+            'result' => ['nullable', Rule::in(InventoryPmLog::RESULTS)], 'notes' => ['nullable','string','max:1000'],
+            // Full report (the paper form). All optional so a quick log still works.
+            'reference_no' => ['nullable','string','max:40', Rule::unique('inventory_pm_logs','reference_no')],
+            'next_pm_date' => ['nullable','date_format:Y-m-d','after:performed_on'],
+            'snapshot' => ['nullable','array'], 'snapshot.*' => ['nullable','string','max:150'],
+            'checklist' => ['nullable','array','max:30'], 'checklist.*.item' => ['required','string','max:120'],
+            'checklist.*.result' => ['required', Rule::in(InventoryPmLog::CHECK_RESULTS)], 'checklist.*.remarks' => ['nullable','string','max:200'],
+            'noted_by' => ['nullable','string','max:120'],
+            'serviced_signature' => ['nullable','string','max:300000','starts_with:data:image/png;base64,'],
+            'noted_signature' => ['nullable','string','max:300000','starts_with:data:image/png;base64,']];
+        if ($bulk) $rules += ['ids' => ['required','array','min:1','max:500'], 'ids.*' => ['integer']];
+        return $request->validate($rules, ['performed_on.before_or_equal' => 'The PM date cannot be in the future.', 'next_pm_date.after' => 'The next PMS date must be after the PMS date.', 'reference_no.unique' => 'That reference no. is already used by another report.']);
+    }
+
+    /** Saves one PM report per unit and returns the created logs. With a checklist the overall result is worked out from it (any Fail = Needs repair). */
+    private function recordPm($assets, array $d, $user) {
+        $by = trim((string)($d['performed_by'] ?? '')) ?: $user->name;
+        $checklist = $d['checklist'] ?? null;
+        $result = $checklist ? (collect($checklist)->contains(fn($c) => $c['result'] === 'Fail') ? 'Needs repair' : 'Good') : ($d['result'] ?? 'Good');
+        $logs = DB::transaction(function () use ($assets, $d, $by, $checklist, $result) {
+            $created = collect();
+            foreach ($assets as $a) {
+                $log = InventoryPmLog::create(['inventory_asset_id' => $a->id, 'performed_on' => $d['performed_on'], 'performed_by' => $by, 'result' => $result, 'notes' => $d['notes'] ?? null,
+                    'reference_no' => ($d['reference_no'] ?? null) ?: null, 'next_pm_date' => $d['next_pm_date'] ?? null, 'snapshot' => $d['snapshot'] ?? null, 'checklist' => $checklist,
+                    'noted_by' => $d['noted_by'] ?? null, 'serviced_signature' => $d['serviced_signature'] ?? null, 'noted_signature' => $d['noted_signature'] ?? null]);
+                if (!$log->reference_no) $log->update(['reference_no' => sprintf('PM-%s-%05d', date('Y'), $log->id)]);
+                $this->syncPm($a);
+                $created->push($log);
+            }
+            return $created;
+        });
+        ActivityLog::record($user, 'Logged IT inventory preventive maintenance', $assets->count() === 1 ? $assets->first()->name : $assets->count().' unit(s)');
+        return $logs;
+    }
+
+    /** last_pm_at and the stored next due date always follow the newest PM report of the unit. */
+    private function syncPm(InventoryAsset $a): void {
+        $latest = InventoryPmLog::where('inventory_asset_id', $a->id)->orderByDesc('performed_on')->orderByDesc('id')->first();
+        $a->update(['last_pm_at' => $latest?->performed_on, 'next_pm_due_on' => $latest?->next_pm_date]);
+    }
+
+    private function shapeReport(InventoryPmLog $l, bool $full): array {
+        $a = $l->asset;
+        $checks = collect($l->checklist ?? []);
+        $out = ['id'=>$l->id,'reference_no'=>$l->reference_no,'performed_on'=>$l->performed_on->toDateString(),'next_pm_date'=>$l->next_pm_date?->toDateString(),
+            'performed_by'=>$l->performed_by,'noted_by'=>$l->noted_by,'result'=>$l->result,'notes'=>$l->notes,'snapshot'=>$l->snapshot,'has_report'=>$checks->isNotEmpty(),
+            'pass'=>$checks->where('result','Pass')->count(),'fail'=>$checks->where('result','Fail')->count(),'failed_items'=>$checks->where('result','Fail')->pluck('item')->values(),
+            'asset'=>$a ? ['id'=>$a->id,'name'=>$a->name,'brand'=>$a->brand,'brand_model'=>$a->brand_model,'category'=>$a->category,'department'=>$a->department,'asset_tag'=>$a->asset_tag] : null];
+        if ($full) $out += ['checklist'=>$l->checklist ?? [],'serviced_signature'=>$l->serviced_signature,'noted_signature'=>$l->noted_signature];
+        return $out;
     }
 
     /** Delete every unit of one department (department = null means the units that have none). The browser asks for a typed confirmation first. */
@@ -122,6 +235,7 @@ class InventoryController extends Controller {
             'assigned_to' => ['nullable','string','max:120'],      // "User"
             'date_acquired' => ['nullable','date','before_or_equal:today'],
             'remarks' => ['nullable','string','max:1000'],
+            'pm_interval_months' => ['nullable','integer', Rule::in([1,3,6,12])], // preventive maintenance every N months; null = no schedule
         ];
     }
 
@@ -138,6 +252,7 @@ class InventoryController extends Controller {
             if (is_string($v) && in_array($f, self::BLANKISH, true) && preg_match('/^(n\/?a|none|-+)$/i', $v)) $v = '';
             $out[$f] = ($v === '' || $v === null) ? null : (string)$v;
         }
+        if (!empty($out['category']) && preg_match(InventoryCategory::PC_TYPES, $out['category'])) $out['category'] = 'PC';
         foreach (self::CANON as $f) {
             if (empty($out[$f])) continue;
             $key = mb_strtolower($out[$f]);
@@ -151,6 +266,7 @@ class InventoryController extends Controller {
     private function known(): array {
         $known = [];
         foreach (self::CANON as $f) foreach (InventoryAsset::whereNotNull($f)->distinct()->pluck($f) as $v) $known[$f][mb_strtolower($v)] = $v;
+        foreach (InventoryCategory::pluck('name') as $v) $known['category'][mb_strtolower($v)] = $v; // the category list's spelling wins
         return $known;
     }
 
@@ -165,6 +281,7 @@ class InventoryController extends Controller {
             'serial_no'=>$a->serial_no,'asset_tag'=>$a->asset_tag,'os'=>$a->os,'processor'=>$a->processor,'memory'=>$a->memory,'storage'=>$a->storage,'year'=>$a->year,
             'connection'=>$a->connection,'power_supply'=>$a->power_supply,'ups_serial_no'=>$a->ups_serial_no,'ups_description'=>$a->ups_description,
             'quantity'=>$a->quantity,'status'=>$a->status,'location'=>$a->location,'assigned_to'=>$a->assigned_to,
-            'date_acquired'=>$a->date_acquired?->toDateString(),'remarks'=>$a->remarks,'created_at'=>$a->created_at?->toIso8601String(),'updated_at'=>$a->updated_at?->toIso8601String()];
+            'date_acquired'=>$a->date_acquired?->toDateString(),'remarks'=>$a->remarks,
+            'pm_interval_months'=>$a->pm_interval_months,'last_pm_at'=>$a->last_pm_at?->toDateString(),'next_pm_due'=>$a->nextPmDue()?->toDateString(),'created_at'=>$a->created_at?->toIso8601String(),'updated_at'=>$a->updated_at?->toIso8601String()];
     }
 }

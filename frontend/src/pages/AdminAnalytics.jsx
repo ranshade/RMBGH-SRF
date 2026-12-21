@@ -1,26 +1,20 @@
 import React, { useMemo, useState } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts";
 import { CheckCircle2, ChartNoAxesCombined, ClipboardList, Download, FileCheck2, Hourglass, ShieldCheck, Target, Timer, Zap } from "lucide-react";
+import { PieCard, StackedBarCard, TrendAreaCard } from "@/components/StatsCharts";
 import { PageHeader } from "@/components/PageHeader";
 import { SectionCard } from "@/components/SectionCard";
 import { StatCard, StatGrid } from "@/components/StatCard";
 import { RequestListItem } from "@/components/RequestListItem";
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { RANGES, RANGE_LABELS, avgResolutionHours, countBy, dailySeries, fmtDuration, inRange } from "@/lib/analytics";
+import { RANGES, RANGE_LABELS, avgResolutionHours, countBy, fmtDuration, inRange } from "@/lib/analytics";
 import { fmtDate } from "@/lib/format";
 import { RATE_GOOD, RATE_WARN, SLA_TARGETS, TONE_STAT, computeKpis, fmtMinutes, fmtTarget, pct, rateTone } from "@/lib/kpi";
 
-const STATUSES = [["Open", "#0284c7"], ["In progress", "#f59e0b"], ["Waiting for user", "#8b5cf6"], ["Resolved", "#10b981"]];
+const STATUSES = [["Open", "#0284c7"], ["In progress", "#f59e0b"], ["Waiting for user", "#8b5cf6"], ["Unable to complete", "#e11d48"], ["Resolved", "#10b981"]];
 const PRIORITIES = [["Low", "#94a3b8"], ["Medium", "#0284c7"], ["High", "#f59e0b"], ["Critical", "#f43f5e"]];
 
-const areaConfig = { created: { label: "New requests", color: "var(--chart-1)" }, resolved: { label: "Resolved", color: "var(--chart-2)" } };
-const barConfig = { count: { label: "Requests" } };
-
-const shortDay = (value) => new Date(`${value}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const staffSeries = [{ key: "resolved", label: "Resolved", color: "var(--chart-2)" }, { key: "open", label: "Not yet resolved", color: "var(--chart-3)" }];
 
 const PILL = { good: "bg-emerald-50 text-emerald-700 ring-emerald-200", warn: "bg-amber-50 text-amber-700 ring-amber-200", bad: "bg-rose-50 text-rose-700 ring-rose-200" };
 /** A percentage with green / amber / red colouring against the KPI goal. */
@@ -30,26 +24,6 @@ function RatePill({ value }) {
 }
 const tone = (rate) => TONE_STAT[rateTone(rate)] || "slate";
 
-/** Horizontal bar chart card (status / priority / department). rows = [{ name, count, fill }] */
-function BarCard({ title, description, rows, height }) {
-  const total = rows.reduce((n, r) => n + r.count, 0);
-  return (
-    <SectionCard title={title} description={description}>
-      {total === 0 ? <EmptyState className="py-8" title="No requests in this period" /> : (
-        <ChartContainer config={barConfig} className="aspect-auto w-full" style={{ height }}>
-          <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 16 }}>
-            <CartesianGrid horizontal={false} />
-            <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={104} tickMargin={6} />
-            <XAxis dataKey="count" type="number" hide />
-            <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="name" />} />
-            <Bar dataKey="count" radius={5} barSize={20}>{rows.map((r) => <Cell key={r.name} fill={r.fill} />)}</Bar>
-          </BarChart>
-        </ChartContainer>
-      )}
-    </SectionCard>
-  );
-}
-
 export function AdminAnalytics({ reports, onGenerate }) {
   const [range, setRange] = useState("30d");
   const days = RANGES[range];
@@ -58,18 +32,18 @@ export function AdminAnalytics({ reports, onGenerate }) {
     const now = new Date();
     const periodReports = reports.filter((r) => inRange(r.created_at, days, now));
     const resolvedInPeriod = reports.filter((r) => r.resolved_at && inRange(r.resolved_at, days, now)).length;
-    const active = reports.filter((r) => r.status !== "Resolved");
+    const active = reports.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete");
     const byStatus = countBy(periodReports, (r) => r.status);
     const byPriority = countBy(periodReports, (r) => r.severity);
     const byDept = Object.entries(countBy(periodReports, (r) => r.department)).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const done = countBy(periodReports.filter((r) => r.status === "Resolved"), (r) => r.department);
     return {
-      series: dailySeries(reports, days, now),
       created: periodReports.length, resolved: resolvedInPeriod, active: active.length,
       critical: active.filter((r) => r.severity === "Critical").length,
       avg: avgResolutionHours(reports, days, now),
       status: STATUSES.map(([name, fill]) => ({ name, fill, count: byStatus[name] || 0 })),
       priority: PRIORITIES.map(([name, fill]) => ({ name, fill, count: byPriority[name] || 0 })),
-      departments: byDept.map(([name, count]) => ({ name, count, fill: "var(--chart-1)" })),
+      departments: byDept.map(([name, count]) => ({ name, resolved: done[name] || 0, open: count - (done[name] || 0) })),
       recent: periodReports.slice(0, 6),
       rows: periodReports,
       kpi: computeKpis(periodReports, now),
@@ -88,35 +62,9 @@ export function AdminAnalytics({ reports, onGenerate }) {
         <StatCard label="Avg. resolution time" value={fmtDuration(data.avg)} icon={Timer} tone="slate" hint={data.avg == null ? "No resolved requests in period" : "From filing to resolved"} />
       </StatGrid>
 
-      <Card className="mt-5 pt-0">
-        <CardHeader className="border-b border-slate-100 py-5">
-          <CardTitle className="text-base">Requests over time</CardTitle>
-          <CardDescription>New requests compared with requests resolved each day</CardDescription>
-          <CardAction>
-            <Select value={range} onValueChange={setRange}>
-              <SelectTrigger aria-label="Select time range" className="w-[160px] rounded-lg"><SelectValue /></SelectTrigger>
-              <SelectContent className="rounded-xl">{Object.entries(RANGE_LABELS).map(([value, label]) => <SelectItem key={value} value={value} className="rounded-lg">{label}</SelectItem>)}</SelectContent>
-            </Select>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
-          <ChartContainer config={areaConfig} className="aspect-auto h-[260px] w-full">
-            <AreaChart data={data.series} margin={{ left: 4, right: 12 }}>
-              <defs>
-                <linearGradient id="fillCreated" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="var(--color-created)" stopOpacity={0.55} /><stop offset="95%" stopColor="var(--color-created)" stopOpacity={0.05} /></linearGradient>
-                <linearGradient id="fillResolved" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="var(--color-resolved)" stopOpacity={0.55} /><stop offset="95%" stopColor="var(--color-resolved)" stopOpacity={0.05} /></linearGradient>
-              </defs>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={32} tickFormatter={shortDay} />
-              <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
-              <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" labelFormatter={(_, payload) => (payload?.[0]?.payload?.date ? shortDay(payload[0].payload.date) : "")} />} />
-              <Area dataKey="created" type="monotone" fill="url(#fillCreated)" stroke="var(--color-created)" strokeWidth={2} />
-              <Area dataKey="resolved" type="monotone" fill="url(#fillResolved)" stroke="var(--color-resolved)" strokeWidth={2} />
-              <ChartLegend content={<ChartLegendContent />} />
-            </AreaChart>
-          </ChartContainer>
-        </CardContent>
-      </Card>
+      <div className="mt-5">
+        <TrendAreaCard reports={reports} range={range} onRangeChange={setRange} />
+      </div>
 
       <div className="mt-8">
         <h2 className="text-base font-semibold text-slate-900">IT performance KPIs</h2>
@@ -157,13 +105,13 @@ export function AdminAnalytics({ reports, onGenerate }) {
       </SectionCard>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <BarCard title="Requests by status" description={`Created in the ${RANGE_LABELS[range].toLowerCase()}`} rows={data.status} height={220} />
-        <BarCard title="Requests by priority" description={`Created in the ${RANGE_LABELS[range].toLowerCase()}`} rows={data.priority} height={220} />
+        <PieCard title="Requests by status" description={`Created in the ${RANGE_LABELS[range].toLowerCase()}`} rows={data.status} />
+        <PieCard title="Requests by priority" description={`Created in the ${RANGE_LABELS[range].toLowerCase()}`} rows={data.priority} />
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <BarCard title="Top departments" description="Departments with the most requests" rows={data.departments} height={Math.max(160, data.departments.length * 40 + 20)} />
-        <BarCard title="Resolved by IT staff" description="Requests resolved per person (Assisted by)" rows={data.kpi.byStaff.map((k) => ({ name: k.name, count: k.resolved, fill: "var(--chart-2)" }))} height={Math.max(160, data.kpi.byStaff.length * 40 + 20)} />
+        <StackedBarCard title="Top departments" description="Departments with the most requests" rows={data.departments} series={staffSeries} />
+        <StackedBarCard title="Requests by IT staff" description="Resolved and unresolved requests per person (Assisted by)" rows={data.kpi.byStaff.map((k) => ({ name: k.name, resolved: k.resolved, open: k.open }))} series={staffSeries} />
       </div>
 
       <SectionCard flush className="mt-5" title="Recent requests" description={`Latest in the ${RANGE_LABELS[range].toLowerCase()}`}>

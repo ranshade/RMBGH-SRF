@@ -3,7 +3,7 @@
 import { RATE_GOOD, RATE_WARN, SLA_TARGETS, computeKpis, fmtMinutes, fmtTarget, firstResponseMinutes, pct, rateTone, resolutionMinutes, targetFor } from "@/lib/kpi";
 
 const COLORS = { navy: "FF075985", header: "FF0C4A6E", band: "FFF0F9FF", note: "FFE0F2FE", good: "FFD1FAE5", warn: "FFFEF3C7", bad: "FFFEE2E2", border: "FFD7E3F0" };
-const STATUS_FILL = { Open: "FFDBEAFE", "In progress": "FFFEF3C7", "Waiting for user": "FFEDE9FE", Resolved: "FFD1FAE5" };
+const STATUS_FILL = { Open: "FFDBEAFE", "In progress": "FFFEF3C7", "Waiting for user": "FFEDE9FE", "Unable to complete": "FFFFE4E6", Resolved: "FFD1FAE5" };
 const PRIORITY_FILL = { Critical: "FFFEE2E2", High: "FFFFEDD5", Medium: "FFFEF3C7", Low: "FFDCFCE7" };
 const TONE_FILL = { good: COLORS.good, warn: COLORS.warn, bad: COLORS.bad };
 const thin = { style: "thin", color: { argb: COLORS.border } };

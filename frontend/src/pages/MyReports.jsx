@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { fmtDateTime, needsAttention, teamShort } from "@/lib/format";
 
 export function MyReports({ reports, loading, onOpen }) {
-  const pending = reports.filter((r) => r.status !== "Resolved").length;
+  const pending = reports.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete").length;
   return (
     <div className="page-shell">
       <PageHeader eyebrow="RMBGH · Support" icon={Headset} title="Service Requests" description="File and track the requests you've sent to IT" />

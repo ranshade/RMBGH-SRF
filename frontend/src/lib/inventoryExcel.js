@@ -3,7 +3,7 @@
  *   POWER SUPPLY | SERIAL NO. | DESCRIPTION | COUNT | USER | REMARKS   (+ STATUS and MODEL when exported)
  * Import finds the columns by their header names, so column order does not matter. The second SERIAL NO. / DESCRIPTION
  * belong to the power supply. ExcelJS is loaded only when needed. */
-import { NO_DEPARTMENT } from "@/lib/inventory";
+import { NO_DEPARTMENT, categoryList, sameCategory } from "@/lib/inventory";
 
 const COLORS = { header: "FFB6D7A8", dept: "FF9FC5E8", border: "FF9CA3AF" };
 const thin = { style: "thin", color: { argb: COLORS.border } };
@@ -18,10 +18,8 @@ async function loadExcelJS() {
 }
 
 /* ------------------------------- export ------------------------------- */
-export function buildInventoryWorkbook(ExcelJS, assets) {
-  const wb = new ExcelJS.Workbook();
-  wb.creator = "RMBGH IT Service Request Portal"; wb.created = new Date();
-  const ws = wb.addWorksheet("IT Inventory", { views: [{ state: "frozen", ySplit: 1 }] });
+function addSheet(wb, tab, assets) {
+  const ws = wb.addWorksheet(tab, { views: [{ state: "frozen", ySplit: 1 }] });
   ws.columns = WIDTHS.map((width) => ({ width }));
   const head = ws.addRow(EXPORT_HEADERS);
   head.height = 24;
@@ -46,12 +44,27 @@ export function buildInventoryWorkbook(ExcelJS, assets) {
       if (col === 1) c.fill = fill(COLORS.dept);
     }
   }
+}
+
+/** One tab per category (empty categories get a header-only tab). Every tab keeps the same columns, so it can be imported again. */
+export function buildInventoryWorkbook(ExcelJS, assets, categories = []) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "RMBGH IT Service Request Portal"; wb.created = new Date();
+  const used = new Set();
+  for (const category of categoryList(categories, assets)) {
+    // Excel tab names: at most 31 characters, none of * ? : \ / [ ], no duplicates.
+    const base = category.replace(/[*?:\\/[\]]/g, "-").slice(0, 31);
+    let tab = base;
+    for (let n = 2; used.has(tab.toLowerCase()); n++) tab = `${base.slice(0, 27)} (${n})`;
+    used.add(tab.toLowerCase());
+    addSheet(wb, tab, assets.filter((a) => sameCategory(a.category, category)));
+  }
   return wb;
 }
 
-export async function downloadInventoryExcel(assets) {
+export async function downloadInventoryExcel(assets, categories) {
   const ExcelJS = await loadExcelJS();
-  const buffer = await buildInventoryWorkbook(ExcelJS, assets).xlsx.writeBuffer();
+  const buffer = await buildInventoryWorkbook(ExcelJS, assets, categories).xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const a = document.createElement("a");
   a.href = url; a.download = `it-inventory-${new Date().toISOString().slice(0, 10)}.xlsx`;

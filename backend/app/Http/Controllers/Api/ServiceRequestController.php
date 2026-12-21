@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 class ServiceRequestController extends Controller {
     private const CATEGORIES = ['Hardware Repair','Network/Internet Issues','System/Application Assistance','PC Assistance','User Account Creation','Borrowed Equipment','Others (File Transfer/Backup/System development, etc.)'];
     private const SEVERITIES = ['Low','Medium','High','Critical'];
-    private const STATUSES = ['Open','In progress','Waiting for user','Resolved'];
+    private const STATUSES = ['Open','In progress','Waiting for user','Unable to complete','Resolved'];
     private const MAX_PROOFS = 10;
 
     /** Employee: the reports I filed. */
@@ -142,6 +142,7 @@ class ServiceRequestController extends Controller {
             'troubleshooting_steps'=>['sometimes','nullable','string','max:5000'],
             'assisted_by'=>['sometimes','nullable','integer'],
             'assisted_by_name'=>['sometimes','nullable',Rule::in(ItEmployees::NAMES)],
+            'unable_reason'=>['sometimes','nullable','string','max:1000'],
         ]);
         if (!$data) return response()->json(['message'=>'Nothing to update.'],422);
 
@@ -151,9 +152,18 @@ class ServiceRequestController extends Controller {
             throw ValidationException::withMessages(['troubleshooting_steps'=>['Add the troubleshooting steps taken before marking this request as resolved.']]);
         }
 
+        // "Unable to complete" (broken part, no spare, etc.) always needs a reason.
+        $reason = array_key_exists('unable_reason',$data) ? trim((string)$data['unable_reason']) : (string)$serviceRequest->unable_reason;
+        if ($newStatus==='Unable to complete' && mb_strlen($reason) < 5) {
+            throw ValidationException::withMessages(['unable_reason'=>['Tell why this request cannot be completed (for example, a broken part).']]);
+        }
+
         $update = [];
         $changed = isset($data['status']) && $serviceRequest->status !== $data['status'];
-        if (isset($data['status'])) { $update['status']=$data['status']; $update['resolved_at']=$data['status']==='Resolved' ? ($serviceRequest->resolved_at ?? now()) : null; }
+        if (isset($data['status'])) { $update['status']=$data['status']; $update['resolved_at']=$data['status']==='Resolved' ? ($serviceRequest->resolved_at ?? now()) : null;
+            $unable = $data['status']==='Unable to complete';
+            $update['unable_reason']=$unable ? $reason : null; $update['unable_at']=$unable ? ($serviceRequest->unable_at ?? now()) : null;
+        } elseif (array_key_exists('unable_reason',$data) && $serviceRequest->status==='Unable to complete') { $update['unable_reason']=$reason; }
         if (array_key_exists('troubleshooting_steps',$data)) $update['troubleshooting_steps']=$data['troubleshooting_steps'];
         if (array_key_exists('assisted_by_name',$data)) {
             $update['assisted_by']=null; $update['assisted_by_name']=$data['assisted_by_name'];
@@ -171,7 +181,7 @@ class ServiceRequestController extends Controller {
         $serviceRequest->update($update);
 
         if ($changed) {
-            PortalNotification::toUser($serviceRequest->reporter_id, $serviceRequest, $newStatus==='Resolved' ? 'resolved' : 'status', 'Request status: '.$newStatus, 'IT updated the status of your request.');
+            PortalNotification::toUser($serviceRequest->reporter_id, $serviceRequest, $newStatus==='Resolved' ? 'resolved' : 'status', 'Request status: '.$newStatus, $newStatus==='Unable to complete' ? 'IT could not complete this request: '.$reason : 'IT updated the status of your request.');
             ActivityLog::record($staff, 'Changed request status to '.$newStatus, $serviceRequest->ticket_number);
         }
         if (array_key_exists('troubleshooting_steps',$data)) ActivityLog::record($staff, 'Updated troubleshooting steps', $serviceRequest->ticket_number);
@@ -216,7 +226,7 @@ class ServiceRequestController extends Controller {
     public function resolve(Request $request, ServiceRequest $serviceRequest) {
         $this->authorizeAccess($request,$serviceRequest);
         $wasResolved = $serviceRequest->status === 'Resolved';
-        if (!$wasResolved) $serviceRequest->update(['status'=>'Resolved','resolved_at'=>now()]);
+        if (!$wasResolved) $serviceRequest->update(['status'=>'Resolved','resolved_at'=>now(),'unable_reason'=>null,'unable_at'=>null]);
         ActivityLog::record($request->user(), 'Marked request as resolved', $serviceRequest->ticket_number);
         if (!$wasResolved) {
             $actor = $request->user();
@@ -251,7 +261,7 @@ class ServiceRequestController extends Controller {
         $lastIt = $t->messages->whereIn('sender_role',['it_admin','it_super_admin'])->last();
         return [
             'id'=>$t->id,'ticket_number'=>$t->ticket_number,'title'=>$t->title,'description'=>$t->description,
-            'category'=>$t->category,'severity'=>$t->severity,'status'=>$t->status,
+            'category'=>$t->category,'severity'=>$t->severity,'status'=>$t->status,'unable_reason'=>$t->unable_reason,'unable_at'=>$t->unable_at?->toIso8601String(),
             'reporter'=>$t->requester_name,'department'=>$t->department,'assignee'=>$assignee,'chat_partner'=>$lastIt?->sender_name ?? $assignee,
             'troubleshooting_steps'=>$t->troubleshooting_steps,'assisted_by_id'=>$t->assisted_by,'assisted_by'=>$t->assistedBy?->name ?? $t->assisted_by_name,
             'screenshot_url'=>$t->screenshot_image_id ? '/reports/'.rawurlencode($t->ticket_number).'/attachment' : null,

@@ -3,7 +3,9 @@ import { Package, PackageSearch, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLoad } from "@/lib/borrow";
 import { PageHeader } from "@/components/PageHeader";
+import { StickyBar } from "@/components/StickyBar";
 import { SectionCard } from "@/components/SectionCard";
+import { FilterSelect } from "@/components/FilterSelect";
 import { EmptyState } from "@/components/EmptyState";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,19 +51,18 @@ export function BorrowCatalog({ notify, onSubmitted }) {
       <PageHeader eyebrow="RMBGH · Equipment" icon={PackageSearch} title="Borrow Equipment" description="Browse available IT equipment and request to borrow it."
         action={<Button variant="primary" onClick={() => setDialogItem({})} disabled={!items.some((i) => i.available > 0)} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Package size={16} /> New borrow request</Button>} />
 
-      <SectionCard className="mt-5" title="Find equipment" description="Search by name, category, or asset tag.">
+      <StickyBar>
+      <SectionCard headerClassName="md:hidden" title="Find equipment" description="Search by name, category, or asset tag.">
         <div className="flex flex-col gap-2.5 sm:flex-row">
           <label className="relative min-w-0 flex-1">
             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search equipment" placeholder="Search equipment…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />
             {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}
           </label>
-          <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger aria-label="Filter by category" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700 sm:w-52"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All categories</SelectItem>{categories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-          </Select>
+          <FilterSelect value={category} onValueChange={setCategory} aria-label="Filter by category" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700 sm:w-52" options={[{ value: "all", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} />
         </div>
       </SectionCard>
+      </StickyBar>
 
       {loading ? <p className="mt-8 text-center text-sm text-slate-500">Loading equipment…</p> : filtered.length === 0 ? (
         <SectionCard flush className="mt-5"><EmptyState icon={PackageSearch} title={items.length ? "No equipment matches your search" : "No equipment is open for borrowing yet"} description={items.length ? "Try a different keyword or category." : "IT hasn't added any borrowable items. Check back later."} className="py-16" /></SectionCard>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, CircleCheck, Clock, Send, X, Image as ImageIcon, ExternalLink, LoaderCircle, Wrench } from "lucide-react";
+import { ChevronDown, ChevronLeft, CircleCheck, Clock, Send, X, Image as ImageIcon, ExternalLink, LoaderCircle, Wrench, TriangleAlert } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AssistedBySelect } from "@/components/AssistedBySelect";
 import { ProofGallery } from "@/components/ProofGallery";
-import { STATUSES, categoryOf, chatName, elapsed, fmtDate, fmtMsg } from "@/lib/format";
+import { STATUSES, UNABLE_REASONS as UNABLE_QUICK, categoryOf, chatName, elapsed, fmtDate, fmtMsg } from "@/lib/format";
 import { apiBlob } from "@/lib/api";
 import { maxLength, required, useForm } from "@/lib/validation";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,10 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
   const [, tick] = useState(0);
   const endRef = useRef(null);
   const resolved = report.status === "Resolved";
+  const unable = report.status === "Unable to complete";
+  const [unableOpen, setUnableOpen] = useState(false);
+  const [unableText, setUnableText] = useState("");
+  const [unableError, setUnableError] = useState("");
   const form = useForm({ message: "" }, () => ({ message: [required("Message"), maxLength("Message", 10000)] }));
 
   /* ---- troubleshooting steps (IT staff write them; the requester can read them) ---- */
@@ -42,8 +46,17 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
     await onUpdate({ troubleshooting_steps: steps.trim() }, "Troubleshooting steps saved.");
     setSavingSteps(false);
   }
+  function confirmUnable() {
+    const text = unableText.trim();
+    if (text.length < 5) { setUnableError("Tell why this request cannot be completed (for example, a broken part)."); return; }
+    if (text.length > 1000) { setUnableError("The reason must be 1000 characters or fewer."); return; }
+    setUnableError(""); setUnableOpen(false);
+    if (unable) onUpdate({ unable_reason: text }, "Reason updated."); else onStatus("Unable to complete", undefined, text);
+  }
   function changeStatus(value) {
     if (value === report.status) return;
+    if (value === "Unable to complete") { setUnableText(report.unable_reason || ""); setUnableError(""); setUnableOpen(true); return; }
+    setUnableOpen(false);
     if (value === "Resolved") {
       const text = steps.trim();
       if (!text) { setStepsOpen(true); setStepsError("Add the troubleshooting steps taken before marking this request as resolved."); requestAnimationFrame(() => stepsRef.current?.focus()); return; }
@@ -72,7 +85,7 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
   });
 
   const label = "text-[11px] font-medium text-neutral-500";
-  const statusClass = { Open: "border-sky-200 bg-sky-50 text-sky-700", "In progress": "border-amber-200 bg-amber-50 text-amber-700", "Waiting for user": "border-violet-200 bg-violet-50 text-violet-700", Resolved: "border-emerald-200 bg-emerald-50 text-emerald-700" }[report.status] || "border-neutral-200 bg-neutral-100 text-neutral-700";
+  const statusClass = { Open: "border-sky-200 bg-sky-50 text-sky-700", "In progress": "border-amber-200 bg-amber-50 text-amber-700", "Waiting for user": "border-violet-200 bg-violet-50 text-violet-700", "Unable to complete": "border-rose-200 bg-rose-50 text-rose-700", Resolved: "border-emerald-200 bg-emerald-50 text-emerald-700" }[report.status] || "border-neutral-200 bg-neutral-100 text-neutral-700";
 
   // Admins talk to the requester; requesters talk to the IT staff member who last replied (or is assigned).
   const chatPartner = admin ? report.reporter : chatName(report.chat_partner || report.assignee);
@@ -93,7 +106,7 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
             ) : <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${statusClass}`}>{report.status}</span>}
           </div>
         </div>
-        {!resolved && (
+        {!resolved && !unable && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
             <Clock size={13} /> {elapsed(report.created_at)}
           </span>
@@ -116,6 +129,26 @@ export function ReportModal({ report, admin, onClose, onSend, onResolve, onStatu
           </div>
         )}
       </div>
+
+      {unable && !unableOpen && (
+        <div className="flex items-start gap-2.5 border-b border-rose-200 bg-rose-50 px-4 py-3 text-rose-800">
+          <TriangleAlert size={16} className="mt-0.5 shrink-0" />
+          <div className="min-w-0 flex-1"><div className="text-[11px] font-semibold uppercase tracking-wide">Unable to complete</div><p className="mt-0.5 whitespace-pre-wrap break-words text-sm">{report.unable_reason}</p></div>
+          {admin && <button type="button" onClick={() => { setUnableText(report.unable_reason || ""); setUnableError(""); setUnableOpen(true); }} className="shrink-0 rounded-md border border-rose-200 bg-white px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100">Edit reason</button>}
+        </div>
+      )}
+      {admin && unableOpen && (
+        <div className="space-y-2.5 border-b border-rose-200 bg-rose-50/60 px-4 py-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-rose-800"><TriangleAlert size={14} /> Why can't this request be completed?</div>
+          <div className="flex flex-wrap gap-1.5">{UNABLE_QUICK.map((q) => <button key={q} type="button" onClick={() => { setUnableText(q); setUnableError(""); }} className="rounded-full border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-medium text-rose-700 transition hover:bg-rose-100">{q}</button>)}</div>
+          <Textarea value={unableText} onChange={(e) => { setUnableText(e.target.value); if (unableError) setUnableError(""); }} rows={2} maxLength={1200} aria-label="Reason this request cannot be completed" aria-invalid={unableError ? true : undefined} placeholder="Add details, e.g. which part is broken and what is needed…" className="resize-none bg-white text-sm" />
+          {unableError && <p role="alert" className="text-xs font-medium text-rose-600">{unableError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => { setUnableOpen(false); setUnableError(""); }}>Cancel</Button>
+            <Button variant="primary" size="sm" onClick={confirmUnable}>{unable ? "Save reason" : "Mark as unable to complete"}</Button>
+          </div>
+        </div>
+      )}
 
       {(admin || serverSteps) && (
         <div className="border-b border-neutral-200">

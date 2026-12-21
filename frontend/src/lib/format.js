@@ -16,7 +16,15 @@ export const SEVERITIES = [
   { value: "Critical", label: "Critical — I can't work at all" },
 ];
 export const DEPARTMENTS = ["Information Technology", "Human Resources", "Accounting", "Medical Records", "Outpatient Department", "Nursing Service", "Pharmacy", "Laboratory", "Radiology", "Other"];
-export const STATUSES = ["Open", "In progress", "Waiting for user", "Resolved"];
+export const STATUSES = ["Open", "In progress", "Waiting for user", "Unable to complete", "Resolved"];
+/** Quick reasons offered when a request cannot be completed; the page groups requests by these. */
+export const UNABLE_REASONS = ["Broken / defective part", "No spare part available", "Waiting for purchase of the part", "Beyond repair (for disposal)", "No response from the user"];
+/** Which quick reason a free-text reason starts with, otherwise "Other". */
+export const reasonGroup = (text) => UNABLE_REASONS.find((q) => (text || "").toLowerCase().startsWith(q.toLowerCase())) || "Other";
+/** Closed out without a fix (broken part, no spare, etc.): not "active" work, so no timers, highlights or live-board slot. */
+export const isUnable = (r) => r?.status === "Unable to complete";
+/** Still being worked on: neither resolved nor marked unable to complete. */
+export const isActive = (r) => !!r && r.status !== "Resolved" && r.status !== "Unable to complete";
 
 export const isAdmin = (user) => ["it_admin", "it_super_admin"].includes(user?.role);
 export const isSuperAdmin = (user) => user?.role === "it_super_admin";
@@ -40,7 +48,7 @@ export const roleFromKey = (key) =>
 
 /** Does this request have activity the viewer hasn't answered yet? */
 export function needsAttention(r, asStaff) {
-  if (!r || r.status === "Resolved") return false;
+  if (!r || r.status === "Resolved" || r.status === "Unable to complete") return false;
   const last = (r.messages || []).filter((m) => !m.is_internal).slice(-1)[0];
   if (asStaff) return r.status === "Open" || last?.sender_role === "requester";
   return !!last && last.sender_role !== "requester";
@@ -113,23 +121,26 @@ export function downloadExcel(rows, filename = "service-requests.xls", title = "
     "Open": "status-open",
     "In progress": "status-progress",
     "Waiting for user": "status-waiting",
+    "Unable to complete": "status-unable",
     "Resolved": "status-resolved",
   }[status] || "");
-  const headers = ["Ticket Number", "Date Filed", "Reported By", "Department", "Category", "Priority", "Status", "Issue", "Troubleshooting Steps", "Assisted By (IT)", "Date Resolved"];
+  const withReason = rows.some((r) => r.unable_reason); // only add the column when some request has one
+  const headers = ["Ticket Number", "Date Filed", "Reported By", "Department", "Category", "Priority", "Status", "Issue", "Troubleshooting Steps", "Assisted By (IT)", "Date Resolved", ...(withReason ? ["Unable to Complete: Reason", "Unable to Complete: Date"] : [])];
   const col = (name) => headers.indexOf(name);
   const when = (iso) => (iso ? new Date(iso).toLocaleString("en-PH") : "");
   const records = rows.map((r) => [
     r.ticket_number, when(r.created_at), r.reporter, r.department, categoryOf(r), r.severity, r.status,
     r.description || r.title || "", r.troubleshooting_steps || "", r.assisted_by || "", when(r.resolved_at),
+    ...(withReason ? [r.unable_reason || "", when(r.unable_at)] : []),
   ]);
   const cell = (value) => safe(value).replace(/\r?\n/g, '<br style="mso-data-placement:same-cell;">'); // keep line breaks inside one Excel cell
   const body = records.map((record, index) => `<tr class="${index % 2 ? "odd" : "even"}">${record.map((value, c) => {
-    const cls = c === col("Status") ? statusClass(value) : c === col("Priority") ? `priority-${String(value || "").toLowerCase()}` : c === col("Issue") || c === col("Troubleshooting Steps") ? "wrap" : "";
+    const cls = c === col("Status") ? statusClass(value) : c === col("Priority") ? `priority-${String(value || "").toLowerCase()}` : c === col("Issue") || c === col("Troubleshooting Steps") || c === col("Unable to Complete: Reason") ? "wrap" : "";
     return `<td class="${cls}">${cell(value)}</td>`;
   }).join("")}</tr>`).join("");
   const span = headers.length;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-    body{font-family:Calibri,Arial,sans-serif;color:#172033}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d7e3f0;padding:9px 11px;font-size:11pt;vertical-align:top} .wrap{width:320px;white-space:normal} .title{background:#075985;color:#fff;font-size:18pt;font-weight:bold;padding:16px;border:1px solid #075985}.subtitle{background:#e0f2fe;color:#075985;font-size:10pt;padding:9px}.header th{background:#0c4a6e;color:#fff;font-weight:bold;text-transform:uppercase}.odd td{background:#f0f9ff}.even td{background:#fff}.status-open{background:#dbeafe!important;color:#1d4ed8;font-weight:bold}.status-progress{background:#fef3c7!important;color:#92400e;font-weight:bold}.status-waiting{background:#ede9fe!important;color:#6d28d9;font-weight:bold}.status-resolved{background:#d1fae5!important;color:#065f46;font-weight:bold}.priority-critical{background:#fee2e2!important;color:#991b1b;font-weight:bold}.priority-high{background:#ffedd5!important;color:#9a3412;font-weight:bold}.priority-medium{background:#fef3c7!important;color:#92400e}.priority-low{background:#dcfce7!important;color:#166534}.footer{background:#e2e8f0;font-weight:bold}
+    body{font-family:Calibri,Arial,sans-serif;color:#172033}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d7e3f0;padding:9px 11px;font-size:11pt;vertical-align:top} .wrap{width:320px;white-space:normal} .title{background:#075985;color:#fff;font-size:18pt;font-weight:bold;padding:16px;border:1px solid #075985}.subtitle{background:#e0f2fe;color:#075985;font-size:10pt;padding:9px}.header th{background:#0c4a6e;color:#fff;font-weight:bold;text-transform:uppercase}.odd td{background:#f0f9ff}.even td{background:#fff}.status-open{background:#dbeafe!important;color:#1d4ed8;font-weight:bold}.status-progress{background:#fef3c7!important;color:#92400e;font-weight:bold}.status-waiting{background:#ede9fe!important;color:#6d28d9;font-weight:bold}.status-resolved{background:#d1fae5!important;color:#065f46;font-weight:bold}.status-unable{background:#ffe4e6!important;color:#9f1239;font-weight:bold}.priority-critical{background:#fee2e2!important;color:#991b1b;font-weight:bold}.priority-high{background:#ffedd5!important;color:#9a3412;font-weight:bold}.priority-medium{background:#fef3c7!important;color:#92400e}.priority-low{background:#dcfce7!important;color:#166534}.footer{background:#e2e8f0;font-weight:bold}
     </style></head><body><table><tr><td class="title" colspan="${span}">${safe(title)}</td></tr><tr><td class="subtitle" colspan="${span}">Rosario Maclang Bautista General Hospital · Generated ${safe(new Date().toLocaleString("en-PH"))} · Total records: ${records.length}</td></tr><tr class="header">${headers.map((h) => `<th>${safe(h)}</th>`).join("")}</tr>${body}<tr class="footer"><td colspan="${span}">End of report · ${records.length} record(s)</td></tr></table></body></html>`;
   const blob = new Blob(["\ufeff", html], { type: "application/vnd.ms-excel;charset=utf-8" });
   const url = URL.createObjectURL(blob);

@@ -1,5 +1,4 @@
-import React, { useMemo } from "react";
-import { Bar, BarChart, CartesianGrid, Label, LabelList, Pie, PieChart, XAxis, YAxis } from "recharts";
+import React, { useMemo, useState } from "react";
 import { CheckCircle2, ClipboardList, Clock3, Inbox } from "lucide-react";
 import { SectionCard } from "@/components/SectionCard";
 import { StatCard, StatGrid } from "@/components/StatCard";
@@ -7,69 +6,13 @@ import { EmptyState } from "@/components/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { TEAMS, categoryOf, fmtDate, fmtTime } from "@/lib/format";
 import { fmtDay, useLoad } from "@/lib/borrow";
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
+import { PieCard, StackedBarCard, TrendAreaCard } from "@/components/StatsCharts";
 
 const isProgress = (r) => r.status === "In progress" || r.status === "Waiting for user";
 
-/* shadcn chart config: label + colour per series; the colours come from the --chart-N palette in index.css. */
-const statusConfig = {
-  count: { label: "Requests" },
-  open: { label: "Open", color: "var(--chart-1)" },
-  progress: { label: "In progress", color: "var(--chart-3)" },
-  resolved: { label: "Resolved", color: "var(--chart-2)" },
-};
-const workerConfig = {
-  resolved: { label: "Resolved", color: "var(--chart-2)" },
-  progress: { label: "In progress", color: "var(--chart-3)" },
-};
-
-/** shadcn "Pie Chart - Donut with Text": requests by status with the total in the middle. rows = [{ status, count }] */
-function StatusDonut({ title, description, rows, centerLabel = "Requests" }) {
-  const total = rows.reduce((n, r) => n + r.count, 0);
-  const data = rows.map((r) => ({ ...r, fill: `var(--color-${r.status})` }));
-  return (
-    <SectionCard title={title} description={description}>
-      {total === 0 ? <EmptyState className="py-8" title="No requests yet" /> : (
-        <ChartContainer config={statusConfig} className="mx-auto aspect-square max-h-[260px]">
-          <PieChart>
-            <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="status" />} />
-            <Pie data={data} dataKey="count" nameKey="status" innerRadius={64} strokeWidth={5}>
-              <Label content={({ viewBox }) => (viewBox && "cx" in viewBox && "cy" in viewBox ? (
-                <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle" dominantBaseline="middle">
-                  <tspan x={viewBox.cx} y={viewBox.cy} className="fill-slate-900 text-3xl font-bold">{total.toLocaleString()}</tspan>
-                  <tspan x={viewBox.cx} y={(viewBox.cy || 0) + 24} className="fill-slate-500">{centerLabel}</tspan>
-                </text>
-              ) : null)} />
-            </Pie>
-            <ChartLegend content={<ChartLegendContent nameKey="status" />} />
-          </PieChart>
-        </ChartContainer>
-      )}
-    </SectionCard>
-  );
-}
-
-/** shadcn "Bar Chart - Multiple" (horizontal): resolved and in-progress requests per IT worker (Super Admin only). */
-function WorkerChart({ rows, team = "it" }) {
-  const total = rows.reduce((n, r) => n + r.resolved + r.progress, 0);
-  return (
-    <SectionCard title={team === "biomed" ? "Requests handled per Bio-Med staff" : "Requests handled per IT worker"} description={team === "biomed" ? "Resolved and in-progress requests, by the Bio-Med staff credited" : "Resolved and in-progress requests, by the IT employee credited"}>
-      {total === 0 ? <EmptyState className="py-8" title="No handled requests yet" description="Counts appear once IT staff start replying to requests." /> : (
-        <ChartContainer config={workerConfig} className="aspect-auto w-full" style={{ height: Math.max(240, rows.length * 56 + 64) }}>
-          <BarChart accessibilityLayer data={rows} layout="vertical" margin={{ left: 0, right: 28 }}>
-            <CartesianGrid horizontal={false} />
-            <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} tickMargin={8} width={150} />
-            <XAxis type="number" allowDecimals={false} hide />
-            <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dashed" />} />
-            <ChartLegend content={<ChartLegendContent />} />
-            <Bar dataKey="resolved" fill="var(--color-resolved)" radius={4}><LabelList dataKey="resolved" position="right" className="fill-slate-600" fontSize={11} /></Bar>
-            <Bar dataKey="progress" fill="var(--color-progress)" radius={4}><LabelList dataKey="progress" position="right" className="fill-slate-600" fontSize={11} /></Bar>
-          </BarChart>
-        </ChartContainer>
-      )}
-    </SectionCard>
-  );
-}
+const STATUS_META = { open: ["Open", "var(--chart-1)"], progress: ["In progress", "var(--chart-3)"], resolved: ["Resolved", "var(--chart-2)"] };
+const pieRows = (rows) => rows.map((r) => ({ name: STATUS_META[r.status][0], fill: STATUS_META[r.status][1], count: r.count }));
+const WORKER_SERIES = [{ key: "resolved", label: "Resolved", color: "var(--chart-2)" }, { key: "progress", label: "In progress", color: "var(--chart-3)" }];
 
 const TH = "px-5 py-3 font-semibold";
 const ROWS = 8;
@@ -80,7 +23,7 @@ function OverviewTables({ reports, showBorrowing = true }) {
   const services = reports.slice(0, ROWS);
   const borrowRows = [...borrows].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, ROWS);
   return (
-    <div className={`grid gap-5 ${showBorrowing ? "xl:grid-cols-2" : ""}`}>
+    <div className="grid gap-5">
       <SectionCard flush title="Service requests" description={`Latest ${ROWS} requests from employees`}>
         {services.length === 0 ? <EmptyState className="py-10" title="No service requests yet" /> : (
           <div className="overflow-x-auto">
@@ -128,6 +71,7 @@ function OverviewTables({ reports, showBorrowing = true }) {
 
 /** Dashboard body for IT staff: cards, graphs, and read-only overview tables. */
 export function AdminDashboard({ user, reports, isSuper, showBorrowing = true, team = "it" }) {
+  const [range, setRange] = useState("30d");
   const d = useMemo(() => {
     const open = reports.filter((r) => r.status === "Open").length;
     const progress = reports.filter(isProgress).length;
@@ -162,9 +106,10 @@ export function AdminDashboard({ user, reports, isSuper, showBorrowing = true, t
           <StatCard label="Resolved" value={d.resolved} icon={CheckCircle2} tone="emerald" />
         </StatGrid>
         <div className="grid gap-5 lg:grid-cols-2">
-          <StatusDonut title="Requests by status" description="Open, in progress, and resolved" rows={statusRows} />
-          <WorkerChart rows={d.workerRows} team={team} />
+          <PieCard title="Requests by status" description="Open, in progress, and resolved" rows={pieRows(statusRows)} />
+          <StackedBarCard title={team === "biomed" ? "Requests handled per Bio-Med staff" : "Requests handled per IT worker"} description="Resolved and in-progress requests, by the staff credited" rows={d.workerRows} series={WORKER_SERIES} />
         </div>
+        <TrendAreaCard reports={reports} range={range} onRangeChange={setRange} />
         <OverviewTables reports={reports} showBorrowing={showBorrowing} />
       </>
     );
@@ -181,7 +126,10 @@ export function AdminDashboard({ user, reports, isSuper, showBorrowing = true, t
         <StatCard label="My in progress" value={d.mineProgress} icon={Clock3} tone="amber" />
         <StatCard label="My resolved" value={d.mineResolved} icon={CheckCircle2} tone="emerald" />
       </StatGrid>
-      <StatusDonut title="My requests" description="Requests you are handling and have resolved" rows={myRows} centerLabel="Mine" />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <PieCard title="My requests" description="Requests you are handling and have resolved" rows={pieRows(myRows)} />
+        <TrendAreaCard reports={reports} range={range} onRangeChange={setRange} />
+      </div>
       <OverviewTables reports={reports} showBorrowing={showBorrowing} />
     </>
   );

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
-  ArrowLeftRight, Bell, BellOff, Boxes, CheckCheck, CircleCheck, ClipboardCheck, ClipboardList, ChartNoAxesCombined, EllipsisVertical, FilePlus2, Gauge,
-  Headset, History, KeyRound, LogOut, MessageSquare, Package, PackageSearch, PanelLeft, Plus, RefreshCw, Settings, UserRound, Users, Volume2, VolumeOff,
+  ArrowLeftRight, Bell, BellOff, Boxes, CalendarCheck, CheckCheck, ChevronDown, CircleCheck, ClipboardCheck, ClipboardList, ChartNoAxesCombined, EllipsisVertical, FilePlus2, Gauge,
+  Headset, History, KeyRound, LogOut, MessageSquare, Package, PackageSearch, PanelLeft, Plus, ReceiptText, RefreshCw, Settings, TriangleAlert, UserRound, Users, Volume2, VolumeOff,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -16,10 +16,12 @@ const adminNavigation = [
   { label: "Users", icon: Users },
   { label: "Service Requests", icon: ClipboardList },
   { label: "Resolved Requests", icon: CircleCheck },
+  { label: "Unable to Complete", icon: TriangleAlert },
   { label: "Reports & Analytics", icon: ChartNoAxesCombined },
   { label: "Borrow Requests", icon: ClipboardCheck, section: "Equipment borrowing" },
   { label: "Borrow Inventory", icon: Boxes },
-  { label: "IT Inventory", icon: Package, section: "IT Department" },
+  { label: "IT Inventory", icon: Package, section: "IT Department", children: [{ label: "Asset Management", icon: Boxes }, { label: "Preventive Maintenance", icon: CalendarCheck }] },
+  { label: "PPMP", icon: ReceiptText },
   { label: "Settings", icon: Settings, section: "System" },
   { label: "Activity Logs", icon: History },
 ];
@@ -34,6 +36,7 @@ const statusStyle = (status) => ({
   Open: "bg-sky-50 text-sky-700 ring-sky-200",
   "In progress": "bg-amber-50 text-amber-700 ring-amber-200",
   "Waiting for user": "bg-violet-50 text-violet-700 ring-violet-200",
+  "Unable to complete": "bg-rose-50 text-rose-700 ring-rose-200",
   Resolved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
 }[status] || "bg-neutral-100 text-neutral-600 ring-neutral-200");
 const typeIcon = { new_request: FilePlus2, message: MessageSquare, status: RefreshCw, resolved: CircleCheck, borrow_new: Package, borrow_status: ArrowLeftRight };
@@ -41,6 +44,20 @@ const typeIcon = { new_request: FilePlus2, message: MessageSquare, status: Refre
 function NavItem({ item, active, onClick }) {
   const Icon = item.icon;
   return <button onClick={() => onClick(item)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span>{active && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}</button>;
+}
+
+/** "IT Inventory": a heading that opens its two pages. It stays open while one of them is the current page. */
+function NavGroup({ item, activePage, onClick }) {
+  const Icon = item.icon;
+  const hasActive = item.children.some((c) => c.label === activePage);
+  const [open, setOpen] = useState(hasActive);
+  const expanded = open || hasActive;
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={expanded} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${hasActive ? "text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span><ChevronDown size={14} className={`text-neutral-400 transition-transform ${expanded ? "rotate-180" : ""}`} /></button>
+      {expanded && <div className="ml-[22px] mt-0.5 space-y-0.5 border-l border-neutral-200 pl-2">{item.children.map((c) => { const CIcon = c.icon; const active = activePage === c.label; return <button key={c.label} type="button" onClick={() => onClick(c)} className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-600 hover:bg-neutral-100"}`}><CIcon size={15} strokeWidth={1.9} /><span className="flex-1">{c.label}</span>{active && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}</button>; })}</div>}
+    </div>
+  );
 }
 
 function NotificationItem({ n, onClick }) {
@@ -68,14 +85,14 @@ export function Shell({ user, activePage, unreadCount = 0, notifications = [], o
   const admin = isAdmin(user);
   const [open, setOpen] = useState(typeof window !== "undefined" && window.innerWidth >= 1024);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const nav = admin ? (isSuperAdmin(user) ? adminNavigation : adminNavigation.filter((item) => ["Dashboard", "Service Requests", "Resolved Requests", "Reports & Analytics", "Borrow Requests", "Borrow Inventory"].includes(item.label))) : userNavigation;
+  const nav = admin ? (isSuperAdmin(user) ? adminNavigation : adminNavigation.filter((item) => ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Reports & Analytics", "Borrow Requests", "Borrow Inventory"].includes(item.label))) : userNavigation;
 
   return <div className="min-h-screen bg-white text-neutral-900">
     <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-neutral-200 bg-neutral-50 transition-transform duration-200 ${open ? "translate-x-0" : "-translate-x-full"}`}>
       <div className="flex flex-col items-center px-4 pb-4 pt-5"><Logo size={48} /><div className="mt-2 text-[15px] font-semibold tracking-wide">RMBGH</div><div className="text-xs text-neutral-500">IT Service Request</div></div>
       <nav className="flex-1 overflow-y-auto border-t border-neutral-200 px-2 pt-3">{nav.map((item, index) => <React.Fragment key={item.label}>
         {item.section && <div className={`px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400 ${index ? "mt-4" : ""}`}>{item.section}</div>}
-        <NavItem item={item} active={activePage === item.label} onClick={(selected) => { setNotificationsOpen(false); onNavigate(selected); if (window.innerWidth < 1024) setOpen(false); }} />
+        {(() => { const go = (selected) => { setNotificationsOpen(false); onNavigate(selected); if (window.innerWidth < 1024) setOpen(false); }; return item.children ? <NavGroup item={item} activePage={activePage} onClick={go} /> : <NavItem item={item} active={activePage === item.label} onClick={go} />; })()}
       </React.Fragment>)}</nav>
       <div className="relative flex items-center gap-3 border-t border-neutral-200 px-4 py-4">
         <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand/10 text-brand"><UserRound size={18} /></span>

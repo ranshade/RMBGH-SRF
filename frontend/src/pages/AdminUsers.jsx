@@ -3,11 +3,13 @@ import { Search, Users, UserX, UserCheck, Trash2, X, Pencil, ShieldCheck, UserPl
 import { api } from "@/lib/api";
 import { ROLE_LABELS, chatName } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
+import { StickyBar } from "@/components/StickyBar";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SectionCard } from "@/components/SectionCard";
 import { StatCard, StatGrid } from "@/components/StatCard";
 import { InfoTile } from "@/components/InfoTile";
+import { FilterSelect } from "@/components/FilterSelect";
 import { EmptyState } from "@/components/EmptyState";
 import { CreateUserDialog } from "@/components/CreateUserDialog";
 import { ResetPasswordDialog } from "@/components/ResetPasswordDialog";
@@ -100,20 +102,17 @@ export function AdminUsers({ notify, currentUser }) {
         ))}</div>}
     </SectionCard>
 
-    <SectionCard flush tinted className="mt-5" title="Accounts" description="Search and manage registered portal users." headerClassName="grid-cols-1 gap-y-3 lg:grid-cols-[1fr_auto] lg:items-center" actionClassName="col-start-1 row-span-1 row-start-3 justify-self-stretch lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-self-end"
-      action={
+    <StickyBar>
+      <SectionCard>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1 sm:w-72 sm:flex-none"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search users, department, role..." aria-label="Search users" className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-9 text-sm outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:ring-4 focus:ring-sky-50" />{query && <button onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14} /></button>}</div>
-          <Select value={roleFilter} onValueChange={setRoleFilter}>
-            <SelectTrigger aria-label="Filter by role" className={triggerCls}><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All roles</SelectItem>{Object.entries(ROLE_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-          </Select>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger aria-label="Filter by account status" className={triggerCls}><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All accounts</SelectItem><SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Deactivated</SelectItem></SelectContent>
-          </Select>
+          <FilterSelect value={roleFilter} onValueChange={setRoleFilter} aria-label="Filter by role" className={triggerCls} options={[{ value: "all", label: "All roles" }, ...Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))]} />
+          <FilterSelect value={statusFilter} onValueChange={setStatusFilter} aria-label="Filter by account status" className={triggerCls} options={[{ value: "all", label: "All accounts" }, { value: "active", label: "Active" }, { value: "inactive", label: "Deactivated" }]} />
         </div>
-      }
+      </SectionCard>
+    </StickyBar>
+
+    <SectionCard flush tinted className="mt-2" title="Accounts" description="Search and manage registered portal users."
       footer={<div className="flex w-full flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500"><span>Showing {filtered.length} of {users.length} accounts</span><span>Changes are applied immediately.</span></div>}>
       {loading ? <div className="p-12 text-center text-sm text-slate-500">Loading users...</div> : filtered.length === 0 ? <EmptyState icon={Users} title="No users found" description="Try changing your search or filters." /> : <div className="overflow-x-auto">
         <table className="w-full min-w-[940px] text-left text-sm">

@@ -2,11 +2,13 @@ import React from "react";
 import { IT_EMPLOYEES } from "@/lib/itEmployees";
 import { Calendar, CircleAlert, CircleCheck, Download, Headset, MonitorPlay, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import { StickyBar } from "@/components/StickyBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/SectionCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FilterSelect } from "@/components/FilterSelect";
 import { openDisplayTab } from "@/lib/display";
 import { SEVERITIES, STATUSES, categoryOf, fmtDate, fmtTime, needsAttention } from "@/lib/format";
 
@@ -19,15 +21,17 @@ export function AdminReports({ reports, total, filters, setFilters, onOpen, onGe
     <div className="page-shell">
       <PageHeader icon={resolvedMode ? CircleCheck : Headset} title={resolvedMode ? "Resolved Requests" : "Service Requests"} description={resolvedMode ? "Requests that have been resolved, kept separate from active work" : "Requests submitted by employees to IT"} meta={<span className="rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{total} {resolvedMode ? "resolved requests" : "active requests"}</span>} action={<div className="flex items-center gap-2">{!resolvedMode && <Button variant="outline" onClick={openDisplayTab} title="Open the live monitor in a new tab for the TV" className="h-11 gap-2 rounded-xl px-5 font-semibold"><MonitorPlay size={16} /> Display</Button>}<Button variant="primary" onClick={onGenerate} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Download size={15} /> Generate Excel</Button></div>} />
 
-      <SectionCard className="mt-5" title="Find requests" description={resolvedMode ? "Filter by keyword, priority, or filing date." : "Filter by keyword, status, priority, or filing date."} action={<span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{reports.length} results</span>}>
+      <StickyBar>
+      <SectionCard headerClassName="md:hidden" title="Find requests" description={resolvedMode ? "Filter by keyword, priority, or filing date." : "Filter by keyword, status, priority, or filing date."} action={<span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{reports.length} results</span>}>
         <div className={`grid gap-2.5 ${resolvedMode ? "lg:grid-cols-[minmax(240px,1.6fr)_minmax(140px,.7fr)_minmax(250px,1fr)]" : "lg:grid-cols-[minmax(240px,1.6fr)_minmax(140px,.7fr)_minmax(140px,.7fr)_minmax(250px,1fr)]"}`}>
           <label className="relative min-w-0"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"/><input value={filters.search} onChange={set("search")} placeholder="Search title, ticket number, or reporter..." className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50"/>{filters.search && <button type="button" onClick={() => setFilters({...filters, search: ""})} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14}/></button>}</label>
-          {!resolvedMode && <Select value={filters.status || "all"} onValueChange={pick("status")}><SelectTrigger aria-label="Filter by status" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All Statuses</SelectItem>{STATUSES.filter((s) => s !== "Resolved").map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>}
-          <Select value={filters.severity || "all"} onValueChange={pick("severity")}><SelectTrigger aria-label="Filter by priority" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All Priorities</SelectItem>{SEVERITIES.map((s) => <SelectItem key={s.value} value={s.value}>{s.value}</SelectItem>)}</SelectContent></Select>
+          {!resolvedMode && <FilterSelect value={filters.status || "all"} onValueChange={pick("status")} aria-label="Filter by status" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All Statuses" }, ...STATUSES.filter((s) => s !== "Resolved" && s !== "Unable to complete").map((s) => ({ value: s, label: s }))]} />}
+          <FilterSelect value={filters.severity || "all"} onValueChange={pick("severity")} aria-label="Filter by priority" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All Priorities" }, ...SEVERITIES.map((s) => ({ value: s.value, label: s.value }))]} />
           <div className={`flex h-11 min-w-0 items-center gap-2 rounded-xl border px-3 focus-within:bg-white focus-within:ring-4 ${rangeInvalid ? "border-rose-300 bg-rose-50/40 focus-within:border-rose-400 focus-within:ring-rose-50" : "border-slate-200 bg-slate-50/60 focus-within:border-sky-300 focus-within:ring-sky-50"}`}><Calendar size={15} className="shrink-0 text-slate-400"/><input type="date" aria-label="From date" aria-invalid={rangeInvalid || undefined} max={filters.to || undefined} value={filters.from} onChange={set("from")} className="min-w-0 w-full bg-transparent text-xs text-slate-600 outline-none"/><span className="text-slate-300">—</span><input type="date" aria-label="To date" aria-invalid={rangeInvalid || undefined} min={filters.from || undefined} value={filters.to} onChange={set("to")} className="min-w-0 w-full bg-transparent text-xs text-slate-600 outline-none"/></div>
         </div>
         {rangeInvalid && <p role="alert" className="mt-2.5 flex items-center gap-1 text-xs font-medium text-rose-600"><CircleAlert size={13} /> The "From" date must be on or before the "To" date. The date filter is ignored until this is fixed.</p>}
       </SectionCard>
+      </StickyBar>
 
       <SectionCard flush className="mt-6">
         {reports.length === 0 ? (

@@ -33,7 +33,7 @@ const share = (hit, of) => (of ? hit / of : null);
 export function summarize(list, now = new Date()) {
   const resolvedRows = list.filter((r) => resolutionMinutes(r) !== null);
   const responses = list.map((r) => ({ r, min: firstResponseMinutes(r) })).filter((x) => x.min !== null);
-  const open = list.filter((r) => r.status !== "Resolved");
+  const open = list.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete");
   return {
     total: list.length,
     resolved: resolvedRows.length,

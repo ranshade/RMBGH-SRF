@@ -10,7 +10,7 @@ import { TEAMS, fmtDateTime, isItTeam, isSuperAdmin, needsAttention, teamShort }
 import { AdminDashboard } from "@/pages/AdminDashboard";
 
 export function PortalDashboard({ user, reports, admin, onNavigate, onOpen, viewTeam = "it" }) {
-  const total = reports.length, active = reports.filter((r) => r.status !== "Resolved").length, resolved = total - active;
+  const total = reports.length, active = reports.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete").length, resolved = reports.filter((r) => r.status === "Resolved").length;
   const recent = reports.slice(0, 5);
   const firstName = user.name?.trim().split(/\s+/)[0] || "there";
 

@@ -85,5 +85,5 @@ class AdminController extends Controller {
    return response()->json(['message'=>'User account deleted.']);
  }
  public function activityLogs() { return response()->json(['data'=>ActivityLog::latest()->limit(300)->get()]); }
- public function settings() { return response()->json(['data'=>['portal_name'=>'RMBGH IT Service Request','default_status'=>'Open','statuses'=>['Open','In progress','Waiting for user','Resolved'],'severities'=>['Low','Medium','High','Critical'],'attachment_max_mb'=>5,'attachment_types'=>['PNG','JPG','JPEG','WEBP','GIF']]]); }
+ public function settings() { return response()->json(['data'=>['portal_name'=>'RMBGH IT Service Request','default_status'=>'Open','statuses'=>['Open','In progress','Waiting for user','Unable to complete','Resolved'],'severities'=>['Low','Medium','High','Critical'],'attachment_max_mb'=>5,'attachment_types'=>['PNG','JPG','JPEG','WEBP','GIF']]]); }
 }

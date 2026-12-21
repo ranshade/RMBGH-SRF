@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { History, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import { StickyBar } from "@/components/StickyBar";
 import { SectionCard } from "@/components/SectionCard";
 import { EmptyState } from "@/components/EmptyState";
 import { api } from "@/lib/api";
@@ -15,13 +16,15 @@ export function ActivityLogs({ notify }) {
     <div className="page-shell">
       <PageHeader icon={History} title="Activity Logs" description="Audit trail of important actions recorded by the portal." />
 
-      <SectionCard className="mt-5" title="Find activity" description="Search by user, action, or ticket number.">
+      <StickyBar>
+      <SectionCard headerClassName="md:hidden" title="Find activity" description="Search by user, action, or ticket number.">
         <label className="relative block">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search activity" placeholder="Search by user, action, or ticket..." className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />
           {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}
         </label>
       </SectionCard>
+      </StickyBar>
 
       <SectionCard flush className="mt-4" title="Recent activity" description={`${filtered.length} record${filtered.length === 1 ? "" : "s"}`} footer={<p className="text-xs text-slate-500">Logs start recording after the activity-log migration is applied.</p>}>
         {loading ? <div className="p-10 text-center text-sm text-slate-500">Loading activity…</div> : filtered.length ? filtered.map((log) => (

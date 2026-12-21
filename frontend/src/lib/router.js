@@ -9,9 +9,12 @@ const SLUGS = {
   "Users": "users",
   "Service Requests": "service-requests",
   "Resolved Requests": "resolved-requests",
+  "Unable to Complete": "unable-to-complete",
   "Borrow Requests": "borrow-requests",
   "Borrow Inventory": "borrow-inventory",
-  "IT Inventory": "it-inventory",
+  "Asset Management": "asset-management",
+  "Preventive Maintenance": "preventive-maintenance",
+  "PPMP": "ppmp",
   "Reports & Analytics": "reports-analytics",
   "Settings": "settings",
   "Activity Logs": "activity-logs",
@@ -20,7 +23,7 @@ const SLUGS = {
   "Borrow Equipment": "borrow-equipment",
   "My Borrows": "my-borrows",
 };
-const BY_SLUG = Object.fromEntries(Object.entries(SLUGS).map(([page, slug]) => [slug, page]));
+const BY_SLUG = { ...Object.fromEntries(Object.entries(SLUGS).map(([page, slug]) => [slug, page])), "it-inventory": "Asset Management" }; // old bookmarks
 
 /** /rmbgh-srf/service-requests */
 export const pathFor = (page) => `${BASE}/${SLUGS[page] || "dashboard"}`;
@@ -35,9 +38,9 @@ export function pageFromPath(pathname = window.location.pathname) {
 
 // Staff can also file and follow their own requests (for example Bio-Med staff sending a request to IT).
 const OWN_REQUEST_PAGES = ["New Request", "Request History"];
-const IT_ADMIN_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", ...OWN_REQUEST_PAGES];
-const SUPER_ADMIN_PAGES = ["Dashboard", "Users", "Service Requests", "Resolved Requests", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", "IT Inventory", ...OWN_REQUEST_PAGES, "Settings", "Activity Logs"];
-const BIOMED_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Reports & Analytics", "New Request", "Request History"];
+const IT_ADMIN_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", ...OWN_REQUEST_PAGES];
+const SUPER_ADMIN_PAGES = ["Dashboard", "Users", "Service Requests", "Resolved Requests", "Unable to Complete", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", "Asset Management", "Preventive Maintenance", "PPMP", ...OWN_REQUEST_PAGES, "Settings", "Activity Logs"];
+const BIOMED_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Reports & Analytics", "New Request", "Request History"];
 const EMPLOYEE_PAGES = ["Dashboard", "New Request", "Request History", "Borrow Equipment", "My Borrows"];
 
 /** The pages a signed-in person may open. */

@@ -3,8 +3,10 @@ import { AlertTriangle, ClipboardCheck, Clock3, PackageCheck, Search, Truck, X }
 import { api } from "@/lib/api";
 import { BORROW_STATUSES, fmtDay, useLoad } from "@/lib/borrow";
 import { PageHeader } from "@/components/PageHeader";
+import { StickyBar } from "@/components/StickyBar";
 import { SectionCard } from "@/components/SectionCard";
 import { StatCard, StatGrid } from "@/components/StatCard";
+import { FilterSelect } from "@/components/FilterSelect";
 import { EmptyState } from "@/components/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -45,19 +47,18 @@ export function AdminBorrowRequests({ notify, focusRef, onFocusHandled }) {
         <StatCard label="Overdue" value={overdue} icon={AlertTriangle} tone="rose" />
       </StatGrid>
 
-      <SectionCard className="mt-5" title="Find borrow requests" description="Search by reference, borrower, department, or item.">
+      <StickyBar>
+      <SectionCard headerClassName="md:hidden" title="Find borrow requests" description="Search by reference, borrower, department, or item.">
         <div className="flex flex-col gap-2.5 sm:flex-row">
           <label className="relative min-w-0 flex-1">
             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search borrow requests" placeholder="Search borrow requests…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />
             {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}
           </label>
-          <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger aria-label="Filter by status" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700 sm:w-52"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All statuses</SelectItem>{BORROW_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}<SelectItem value="Overdue">Overdue</SelectItem></SelectContent>
-          </Select>
+          <FilterSelect value={status} onValueChange={setStatus} aria-label="Filter by status" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700 sm:w-52" options={[{ value: "all", label: "All statuses" }, ...BORROW_STATUSES.map((s) => ({ value: s, label: s })), { value: "Overdue", label: "Overdue" }]} />
         </div>
       </SectionCard>
+      </StickyBar>
 
       <SectionCard flush className="mt-5">
         {filtered.length === 0 ? <EmptyState icon={ClipboardCheck} title={loading ? "Loading…" : "No borrow requests found"} description={loading ? undefined : "Requests from employees will appear here."} className="py-16" /> : (

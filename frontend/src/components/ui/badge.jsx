@@ -5,6 +5,7 @@ const styles = {
   Open: "border-blue-200 bg-blue-50 text-blue-700",
   "In progress": "border-amber-200 bg-amber-50 text-amber-700",
   "Waiting for user": "border-violet-200 bg-violet-50 text-violet-700",
+  "Unable to complete": "border-rose-200 bg-rose-50 text-rose-700",
   Resolved: "border-emerald-200 bg-emerald-50 text-emerald-700",
   Low: "border-neutral-200 bg-neutral-50 text-neutral-600",
   Medium: "border-amber-200 bg-amber-50 text-amber-700",
