@@ -59,7 +59,8 @@ const dash = <span className="text-slate-400">—</span>;
 const statusClass = (s) => s === "In use" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : s === "In storage" ? "border-sky-200 bg-sky-50 text-sky-700" : s === "Under repair" ? "border-amber-200 bg-amber-50 text-amber-700" : s === "Defective" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-neutral-200 bg-neutral-100 text-neutral-600";
 
 /** Super Admin: the IT Department's units, sorted by department. */
-export function AdminInventory({ notify }) {
+/** canEdit = Asset Management "edit" access; canLogPm = Preventive Maintenance "edit" access (logging PM from a unit's details). Without them the page is view-only. */
+export function AdminInventory({ notify, canEdit = true, canLogPm = true }) {
   const { data: assets, setData, loading, reload } = useLoad("/admin/inventory", notify);
   const { data: savedCategories, reload: reloadCategories } = useLoad("/admin/inventory/categories", notify);
   const [dialog, setDialog] = useState(null); // { type: 'edit', asset? } | { type: 'view' | 'delete', asset } | { type: 'import' } | { type: 'deleteDept', name }
@@ -109,7 +110,7 @@ export function AdminInventory({ notify }) {
   // Only show columns that have data here, so a printer or mouse list has no empty OS or Processor columns.
   const has = (key) => shown.some((a) => a[key]);
   const visible = { "Property no.": has("asset_tag"), "Serial no.": has("serial_no"), OS: has("os"), Processor: has("processor"), Memory: has("memory"), Storage: has("storage"), Year: has("year"), Type: !filters.category, User: has("assigned_to") };
-  const columns = COLUMNS.filter((h) => visible[h] !== false);
+  const columns = COLUMNS.filter((h) => visible[h] !== false && (canEdit || h !== "Actions"));
   const setF = (k) => (v) => setFilters((f) => ({ ...f, [k]: v === "all" ? "" : v }));
 
   async function save(payload, asset) {
@@ -155,8 +156,8 @@ export function AdminInventory({ notify }) {
       <PageHeader icon={Boxes} title="Asset Management" description="Computers and equipment held by the IT Department. Visible to Super Admin only."
         action={<div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={exportExcel} disabled={exporting || assets.length === 0} className="h-11 gap-2 rounded-xl px-4 font-semibold"><Download size={15} /> {exporting ? "Exporting…" : "Export Excel"}</Button>
-          <Button variant="outline" onClick={() => setDialog({ type: "import" })} className="h-11 gap-2 rounded-xl px-4 font-semibold"><Upload size={15} /> Import Excel</Button>
-          <Button variant="primary" onClick={() => setDialog({ type: "edit" })} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Plus size={16} /> Add unit</Button>
+          {canEdit && <Button variant="outline" onClick={() => setDialog({ type: "import" })} className="h-11 gap-2 rounded-xl px-4 font-semibold"><Upload size={15} /> Import Excel</Button>}
+          {canEdit && <Button variant="primary" onClick={() => setDialog({ type: "edit" })} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Plus size={16} /> Add unit</Button>}
         </div>} />
 
       <StatGrid className="mt-5">
@@ -183,7 +184,7 @@ export function AdminInventory({ notify }) {
       {browsing ? (
         <SectionCard className="mt-5" title="Categories" description="Pick a category to see its units"
           action={<div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDialog({ type: "category" })} className="gap-1.5 rounded-lg"><Plus size={13} /> Add category</Button>
+            {canEdit && <Button variant="outline" size="sm" onClick={() => setDialog({ type: "category" })} className="gap-1.5 rounded-lg"><Plus size={13} /> Add category</Button>}
             <Button variant="outline" size="sm" onClick={() => setShowAll(true)} className="rounded-lg">View all units</Button>
           </div>}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -210,7 +211,7 @@ export function AdminInventory({ notify }) {
       <SectionCard flush className="mt-5 min-w-0" title={filters.category || "Units"} description={`${shown.length} unit record${shown.length === 1 ? "" : "s"}`}
         action={<div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={backToCategories} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"><ArrowLeft size={13} /> All categories</button>
-          {filters.department && <button type="button" onClick={() => setDialog({ type: "deleteDept", name: filters.department })} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"><Trash2 size={13} /> Delete department</button>}
+          {canEdit && filters.department && <button type="button" onClick={() => setDialog({ type: "deleteDept", name: filters.department })} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"><Trash2 size={13} /> Delete department</button>}
         </div>}>
         {shown.length === 0 ? <EmptyState icon={Boxes} title={loading ? "Loading…" : filtering ? "No units match your filters" : "No units yet"} description={loading ? undefined : filtering ? "Try a different search or clear the filters." : "Add the computers and equipment the IT Department holds to start the inventory."} className="py-16" /> : (
           <>
@@ -232,10 +233,10 @@ export function AdminInventory({ notify }) {
                       {visible["User"] && <td className="min-w-[140px] px-4 py-3">{a.assigned_to || dash}</td>}
                       {(() => { const pm = pmInfo(a); return <td className="whitespace-nowrap px-4 py-3"><Badge className={PM_STYLE[pm.state]}>{pmText(pm)}</Badge></td>; })()}
                       <td className="px-4 py-3"><Badge className={statusClass(a.status)}>{a.status}</Badge></td>
-                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}><div className="flex items-center gap-1.5">
+                      {canEdit && <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}><div className="flex items-center gap-1.5">
                         <button onClick={() => setDialog({ type: "edit", asset: a })} aria-label={`Edit ${a.name}`} title="Edit unit" className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"><Pencil size={14} /></button>
                         <button onClick={() => setDialog({ type: "delete", asset: a })} aria-label={`Delete ${a.name}`} title="Delete unit" className="grid h-8 w-8 place-items-center rounded-lg border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50"><Trash2 size={14} /></button>
-                      </div></td>
+                      </div></td>}
                     </tr>
                   ))}
               </tbody>
@@ -269,7 +270,7 @@ export function AdminInventory({ notify }) {
       )}
 
       {dialog?.type === "category" && <InventoryCategoryDialog onClose={() => setDialog(null)} onSave={addCategory} />}
-      {dialog?.type === "view" && <InventoryDetailsDialog asset={assets.find((x) => x.id === dialog.asset.id) || dialog.asset} onLogPm={() => setDialog({ type: "pmreport", asset: assets.find((x) => x.id === dialog.asset.id) || dialog.asset })} onViewReport={(id) => setDialog({ type: "pmview", id })} onPmChanged={() => reload(true)} onClose={() => setDialog(null)} onEdit={() => setDialog({ type: "edit", asset: dialog.asset })} onDelete={() => setDialog({ type: "delete", asset: dialog.asset })} />}
+      {dialog?.type === "view" && <InventoryDetailsDialog asset={assets.find((x) => x.id === dialog.asset.id) || dialog.asset} onLogPm={canLogPm ? () => setDialog({ type: "pmreport", asset: assets.find((x) => x.id === dialog.asset.id) || dialog.asset }) : null} readOnlyPm={!canLogPm} onViewReport={(id) => setDialog({ type: "pmview", id })} onPmChanged={() => reload(true)} onClose={() => setDialog(null)} onEdit={canEdit ? () => setDialog({ type: "edit", asset: dialog.asset }) : null} onDelete={canEdit ? () => setDialog({ type: "delete", asset: dialog.asset }) : null} />}
       {dialog?.type === "pmreport" && <InventoryPmReportDialog asset={dialog.asset} onClose={() => setDialog(null)} onSaved={async (id) => { await reload(true); notify("PM report saved."); setDialog({ type: "pmview", id }); }} />}
       {dialog?.type === "pmview" && <InventoryPmReportViewer id={dialog.id} onClose={() => setDialog(null)} />}
       {dialog?.type === "deleteDept" && <InventoryDeleteDepartmentDialog department={dialog.name} items={deptItems(dialog.name)} onClose={() => setDialog(null)} onConfirm={() => removeDepartment(dialog.name)} />}

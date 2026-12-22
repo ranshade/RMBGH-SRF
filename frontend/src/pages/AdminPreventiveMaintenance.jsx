@@ -21,7 +21,8 @@ import { InventoryAssetDialog } from "@/components/InventoryAssetDialog";
 const STEP = 25;
 
 /** Super Admin: PM schedule (what is due) and the digital Preventive Maintenance Reports. */
-export function AdminPreventiveMaintenance({ notify }) {
+/** canEdit = Preventive Maintenance "edit" access; canEditAssets = Asset Management "edit" access (changing a unit's own details). Without canEdit the page is view-only. */
+export function AdminPreventiveMaintenance({ notify, canEdit = true, canEditAssets = true }) {
   const { data: assets, reload: reloadAssets } = useLoad("/admin/inventory", notify);
   const { data: reports, loading, reload: reloadReports } = useLoad("/admin/inventory/pm/reports", notify);
   const [tab, setTab] = useState("schedule");
@@ -47,13 +48,13 @@ export function AdminPreventiveMaintenance({ notify }) {
   return (
     <div className="page-shell">
       <PageHeader icon={CalendarCheck} title="Preventive Maintenance" description="PM schedule of the IT Department's units and the digital Preventive Maintenance Report. Visible to Super Admin only."
-        action={<div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => setDialog({ type: "export" })} className="h-11 gap-2 rounded-xl px-4 font-semibold"><Download size={15} /> Generate report</Button><Button variant="primary" onClick={() => setDialog({ type: "pick" })} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Plus size={16} /> New PM report</Button></div>} />
+        action={<div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => setDialog({ type: "export" })} className="h-11 gap-2 rounded-xl px-4 font-semibold"><Download size={15} /> Generate report</Button>{canEdit && <Button variant="primary" onClick={() => setDialog({ type: "pick" })} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Plus size={16} /> New PM report</Button>}</div>} />
 
       <div className="mt-5 flex flex-wrap gap-2">{tabBtn("schedule", "Schedule")}{tabBtn("reports", `Reports${reports.length ? ` (${reports.length})` : ""}`)}</div>
 
       {tab === "schedule" ? (
         <InventoryPmPanel assets={assets} counts={countsByUnit} onHistory={(a) => setDialog({ type: "history", asset: a })} onOpen={(a) => setDialog({ type: "unit", asset: a })}
-          onLog={(list, onDone) => (list.length === 1 ? setDialog({ type: "report", asset: list[0] }) : setDialog({ type: "quick", assets: list, onDone }))} />
+          onLog={canEdit ? (list, onDone) => (list.length === 1 ? setDialog({ type: "report", asset: list[0] }) : setDialog({ type: "quick", assets: list, onDone })) : undefined} />
       ) : (
         <SectionCard flush className="mt-5" title="PM reports" description="Newest first. Open one to view or print it like the paper form.">
           <div className="border-b border-slate-100 p-4">
@@ -93,10 +94,10 @@ export function AdminPreventiveMaintenance({ notify }) {
       {dialog?.type === "pick" && <InventoryUnitPicker assets={assets} onClose={() => setDialog(null)} onPick={(a) => setDialog({ type: "report", asset: a })} />}
       {dialog?.type === "report" && <InventoryPmReportDialog asset={liveAsset(dialog.asset)} onClose={() => setDialog(null)} onSaved={async (id) => { await refresh(); notify("PM report saved."); setDialog({ type: "view", id, back: dialog.asset }); }} />}
       {dialog?.type === "quick" && <InventoryPmDialog assets={dialog.assets} onClose={() => setDialog(null)} onSave={async (payload) => { await quickSave(payload, dialog.assets); dialog.onDone?.(); }} />}
-      {dialog?.type === "history" && <InventoryPmHistoryDialog asset={liveAsset(dialog.asset)} reports={reports.filter((r) => r.asset?.id === dialog.asset.id)} onClose={() => setDialog(null)} onView={(id) => setDialog({ type: "view", id, back: dialog.asset })} onNew={() => setDialog({ type: "report", asset: dialog.asset })} />}
+      {dialog?.type === "history" && <InventoryPmHistoryDialog asset={liveAsset(dialog.asset)} reports={reports.filter((r) => r.asset?.id === dialog.asset.id)} onClose={() => setDialog(null)} onView={(id) => setDialog({ type: "view", id, back: dialog.asset })} onNew={canEdit ? () => setDialog({ type: "report", asset: dialog.asset }) : undefined} />}
       {dialog?.type === "view" && <InventoryPmReportViewer id={dialog.id} onClose={() => setDialog(dialog.back ? { type: "history", asset: dialog.back } : null)} />}
-      {dialog?.type === "unit" && <InventoryDetailsDialog asset={liveAsset(dialog.asset)} onClose={() => setDialog(null)} onEdit={() => setDialog({ type: "edit", asset: dialog.asset })} onDelete={null}
-        onLogPm={() => setDialog({ type: "report", asset: dialog.asset })} onViewReport={(id) => setDialog({ type: "view", id })} onPmChanged={refresh} />}
+      {dialog?.type === "unit" && <InventoryDetailsDialog asset={liveAsset(dialog.asset)} onClose={() => setDialog(null)} onEdit={canEditAssets ? () => setDialog({ type: "edit", asset: dialog.asset }) : null} onDelete={null}
+        onLogPm={canEdit ? () => setDialog({ type: "report", asset: dialog.asset }) : null} readOnlyPm={!canEdit} onViewReport={(id) => setDialog({ type: "view", id })} onPmChanged={refresh} />}
       {dialog?.type === "edit" && <InventoryAssetDialog asset={liveAsset(dialog.asset)} assets={assets} onClose={() => setDialog(null)} onSave={async (payload, asset) => { await api(`/admin/inventory/${asset.id}`, { method: "PATCH", body: JSON.stringify(payload) }); notify("Unit updated."); await refresh(); }} />}
     </div>
   );

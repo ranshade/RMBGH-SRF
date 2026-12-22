@@ -49,7 +49,7 @@ export function InventoryPmPanel({ assets, counts = {}, onBack, onOpen, onLog, o
 
       <SectionCard flush title="PM schedule" description="Units are sorted by next due date. A unit with no PM yet counts from the day it was added."
         action={<div className="flex flex-wrap items-center gap-2">
-          {chosen.length > 0 && <Button size="sm" onClick={() => onLog(chosen, () => setSelected(new Set()))} className="gap-1.5 rounded-lg"><CalendarCheck size={13} /> Log PM for {chosen.length} selected</Button>}
+          {onLog && chosen.length > 0 && <Button size="sm" onClick={() => onLog(chosen, () => setSelected(new Set()))} className="gap-1.5 rounded-lg"><CalendarCheck size={13} /> Log PM for {chosen.length} selected</Button>}
           {onBack && <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"><ArrowLeft size={13} /> Back to inventory</button>}
         </div>}>
         <div className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
@@ -63,20 +63,20 @@ export function InventoryPmPanel({ assets, counts = {}, onBack, onOpen, onLog, o
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-left text-sm">
                 <thead><tr className="text-[11px] uppercase tracking-wider text-slate-500">
-                  <th className="w-10 border-b border-neutral-200 bg-slate-50/80 px-4 py-3"><input type="checkbox" className={box} checked={allPicked} onChange={toggleAll} aria-label="Select all shown" /></th>
+                  {onLog && <th className="w-10 border-b border-neutral-200 bg-slate-50/80 px-4 py-3"><input type="checkbox" className={box} checked={allPicked} onChange={toggleAll} aria-label="Select all shown" /></th>}
                   {["Unit", "Department", "Type", "Last PM", "Next due", "PM status", ""].map((h, i) => <th key={i} className="whitespace-nowrap border-b border-neutral-200 bg-slate-50/80 px-4 py-3 font-semibold">{h}</th>)}
                 </tr></thead>
                 <tbody>
                   {visible.map(({ a, info }) => (
                     <tr key={a.id} onClick={() => onOpen(a)} className="cursor-pointer border-b border-neutral-100 hover:bg-sky-50/40">
-                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}><input type="checkbox" className={box} checked={selected.has(a.id)} onChange={() => toggle(a.id)} aria-label={`Select ${a.name}`} /></td>
+                      {onLog && <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}><input type="checkbox" className={box} checked={selected.has(a.id)} onChange={() => toggle(a.id)} aria-label={`Select ${a.name}`} /></td>}
                       <td className="px-4 py-3"><div className="font-semibold">{a.brand || a.name}</div><div className="text-xs text-neutral-500">{[a.brand_model, a.asset_tag].filter(Boolean).join(" · ")}</div></td>
                       <td className="px-4 py-3">{a.department || NO_DEPARTMENT}</td>
                       <td className="whitespace-nowrap px-4 py-3">{a.category}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-600">{a.last_pm_at ? fmtDay(a.last_pm_at) : <span className="text-slate-400">Never</span>}</td>
                       <td className="whitespace-nowrap px-4 py-3 font-medium">{a.next_pm_due ? fmtDay(a.next_pm_due) : <span className="text-slate-400">—</span>}</td>
                       <td className="px-4 py-3"><Badge className={PM_STYLE[info.state]}>{pmText(info)}</Badge></td>
-                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}><div className="inline-flex gap-1.5">{onHistory && <Button size="sm" variant="outline" onClick={() => onHistory(a)} className="gap-1.5 rounded-lg" title="PMS history"><History size={13} /> History{counts[a.id] ? ` (${counts[a.id]})` : ""}</Button>}<Button size="sm" variant="outline" onClick={() => onLog([a], () => {})} className="gap-1.5 rounded-lg"><CalendarCheck size={13} /> Log PM</Button></div></td>
+                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}><div className="inline-flex gap-1.5">{onHistory && <Button size="sm" variant="outline" onClick={() => onHistory(a)} className="gap-1.5 rounded-lg" title="PMS history"><History size={13} /> History{counts[a.id] ? ` (${counts[a.id]})` : ""}</Button>}{onLog && <Button size="sm" variant="outline" onClick={() => onLog([a], () => {})} className="gap-1.5 rounded-lg"><CalendarCheck size={13} /> Log PM</Button>}</div></td>
                     </tr>
                   ))}
                 </tbody>

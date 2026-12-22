@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\ModulePermission;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -74,7 +75,9 @@ class AuthController extends Controller {
         return $this->session($user, 201, ['existing'=>false]);
     }
 
-    public function me(Request $request) { return response()->json(['user'=>$request->user()->only(self::FIELDS)]); }
+    public function me(Request $request) { return response()->json(['user'=>$this->userPayload($request->user())]); }
+    /** The account's fields plus the IT Department modules it may open (module => view|edit). */
+    private function userPayload($user): array { return $user->only(self::FIELDS) + ['permissions'=>ModulePermission::mapFor($user)]; }
     public function logout(Request $request) { $request->user()->currentAccessToken()?->delete(); return response()->json(['message'=>'Logged out.']); }
 
     public function changePassword(Request $request) {
@@ -91,10 +94,10 @@ class AuthController extends Controller {
         $user->tokens()->whereKeyNot($user->currentAccessToken()->getKey())->delete();
         ActivityLog::record($user, 'Changed password', $user->username ?? $user->name);
 
-        return response()->json(['message'=>'Password changed.','user'=>$user->only(self::FIELDS)]);
+        return response()->json(['message'=>'Password changed.','user'=>$this->userPayload($user)]);
     }
 
     private function session(User $user, int $status = 200, array $extra = []) {
-        return response()->json(['token'=>$user->createToken('service-request')->plainTextToken,'user'=>$user->only(self::FIELDS)] + $extra, $status);
+        return response()->json(['token'=>$user->createToken('service-request')->plainTextToken,'user'=>$this->userPayload($user)] + $extra, $status);
     }
 }

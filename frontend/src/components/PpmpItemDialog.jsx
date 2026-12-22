@@ -13,7 +13,7 @@ const label = "block space-y-1.5 text-sm font-medium text-slate-700";
 const CATEGORIES = ["Computers and peripherals", "Network equipment", "Software and licenses", "Supplies and materials", "Repairs and parts", "Furniture and fixtures", "Other equipment"];
 
 /** Add or edit one PPMP line. `item` may be a draft prefilled from the inventory or a service request. When the plan is approved only the progress and remarks can change. */
-export function PpmpItemDialog({ plan, item, locked, onClose, onSave }) {
+export function PpmpItemDialog({ plan, item, locked, readOnly = false, onClose, onSave }) {
   const editing = !!item?.id;
   const [v, setV] = useState(() => ({
     expense_class: item?.expense_class || "MOOE", category: item?.category || "", item_name: item?.item_name || "", specification: item?.specification || "", unit: item?.unit || "piece",
@@ -27,10 +27,11 @@ export function PpmpItemDialog({ plan, item, locked, onClose, onSave }) {
   const qty = useMemo(() => months.map((m) => Math.max(0, Math.floor(Number(m) || 0))), [months]);
   const total = totalQty(qty);
   const cost = Number(v.unit_cost) || 0;
-  const lock = locked && editing;
+  const lock = (locked && editing) || readOnly;
 
   async function submit(e) {
     e.preventDefault();
+    if (readOnly) return;
     if (lock) {
       setBusy(true); setError("");
       try { await onSave({ procurement_status: v.procurement_status, remarks: v.remarks.trim() || null }); onClose(); } catch (err) { setError(err.message); setBusy(false); }
@@ -55,8 +56,8 @@ export function PpmpItemDialog({ plan, item, locked, onClose, onSave }) {
       <DialogContent aria-describedby="pi-desc" className={cn(SCROLL_DIALOG, "max-w-3xl")}>
         <DialogHeader className={HEADER_BAR}>
           <div className="flex items-center gap-3"><TitleTile icon={ReceiptText} />
-            <div className="min-w-0"><DialogTitle className="leading-tight">{editing ? "Edit PPMP item" : "Add PPMP item"}</DialogTitle>
-              <DialogDescription id="pi-desc" className="mt-1">FY {plan.fiscal_year} · {plan.office}{lock ? " · Approved: only progress and remarks can change" : ""}</DialogDescription></div></div>
+            <div className="min-w-0"><DialogTitle className="leading-tight">{readOnly ? "PPMP item" : editing ? "Edit PPMP item" : "Add PPMP item"}</DialogTitle>
+              <DialogDescription id="pi-desc" className="mt-1">FY {plan.fiscal_year} · {plan.office}{readOnly ? " · View only" : lock ? " · Approved: only progress and remarks can change" : ""}</DialogDescription></div></div>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogBody>
@@ -95,16 +96,16 @@ export function PpmpItemDialog({ plan, item, locked, onClose, onSave }) {
             <DialogSection title="Procurement">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className={label}>Mode of procurement<FilterSelect value={v.mode} onValueChange={(x) => setV((c) => ({ ...c, mode: x }))} aria-label="Mode of procurement" className={cn("h-10", lock && "pointer-events-none opacity-60")} options={PPMP_MODES.map((m) => ({ value: m, label: m }))} /></div>
-                {editing && <div className={label}>Progress<FilterSelect value={v.procurement_status} onValueChange={(x) => setV((c) => ({ ...c, procurement_status: x }))} aria-label="Procurement progress" className="h-10" options={PROCUREMENT_STATUSES.map((s) => ({ value: s, label: s }))} /></div>}
+                {editing && <div className={label}>Progress<FilterSelect value={v.procurement_status} onValueChange={(x) => setV((c) => ({ ...c, procurement_status: x }))} aria-label="Procurement progress" className={cn("h-10", readOnly && "pointer-events-none opacity-60")} options={PROCUREMENT_STATUSES.map((s) => ({ value: s, label: s }))} /></div>}
                 <label className={cn(label, "sm:col-span-2")}>Justification <span className="font-normal text-slate-400">(optional)</span><Textarea value={v.justification} onChange={set("justification")} rows={2} maxLength={1000} disabled={lock} className="resize-none" placeholder="Why this is needed" /></label>
-                <label className={cn(label, "sm:col-span-2")}>Remarks <span className="font-normal text-slate-400">(optional)</span><Input value={v.remarks} onChange={set("remarks")} maxLength={1000} /></label>
+                <label className={cn(label, "sm:col-span-2")}>Remarks <span className="font-normal text-slate-400">(optional)</span><Input value={v.remarks} onChange={set("remarks")} maxLength={1000} disabled={readOnly} /></label>
               </div>
             </DialogSection>
             {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
           </DialogBody>
           <DialogFooter className={cn(FOOTER_BAR, "sm:justify-end")}>
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Add to PPMP"}</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{readOnly ? "Close" : "Cancel"}</Button>
+            {!readOnly && <Button type="submit" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Add to PPMP"}</Button>}
           </DialogFooter>
         </form>
       </DialogContent>

@@ -8,7 +8,7 @@ import { fmtDay } from "@/lib/borrow";
 import { draftFromInventory, draftFromRequest } from "@/lib/ppmp";
 
 /** What the PPMP is connected to: defective units in the inventory and service requests that cannot be finished without buying something. */
-export function PpmpSuggestions({ inventory, requests, locked, loading, onAdd }) {
+export function PpmpSuggestions({ inventory, requests, locked, readOnly = false, loading, onAdd }) {
   return (
     <div className="mt-5 grid gap-5 xl:grid-cols-2">
       <SectionCard flush title="From the inventory" description="Defective or under-repair units not yet in this plan, grouped by type."
@@ -46,7 +46,7 @@ export function PpmpSuggestions({ inventory, requests, locked, loading, onAdd })
           </ul>
         )}
       </SectionCard>
-      {locked && <p className="xl:col-span-2 text-center text-sm text-slate-500">This PPMP is approved. Reopen it to add more items.</p>}
+      {locked && <p className="xl:col-span-2 text-center text-sm text-slate-500">{readOnly ? "You have view-only access to the PPMP." : "This PPMP is approved. Reopen it to add more items."}</p>}
     </div>
   );
 }

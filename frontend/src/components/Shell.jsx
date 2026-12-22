@@ -85,7 +85,15 @@ export function Shell({ user, activePage, unreadCount = 0, notifications = [], o
   const admin = isAdmin(user);
   const [open, setOpen] = useState(typeof window !== "undefined" && window.innerWidth >= 1024);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const nav = admin ? (isSuperAdmin(user) ? adminNavigation : adminNavigation.filter((item) => ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Reports & Analytics", "Borrow Requests", "Borrow Inventory"].includes(item.label))) : userNavigation;
+  const baseNav = admin ? (isSuperAdmin(user) ? adminNavigation : adminNavigation.filter((item) => ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Reports & Analytics", "Borrow Requests", "Borrow Inventory"].includes(item.label))) : userNavigation;
+  // IT Admins also see the IT Department modules the Super Admin gave them access to (Settings → Role permissions).
+  const perms = user?.permissions || {};
+  const moduleNav = admin && !isSuperAdmin(user)
+    ? adminNavigation.map((item) => (item.children ? { ...item, children: item.children.filter((c) => perms[c.label]) } : item))
+        .filter((item) => (item.children ? item.children.length > 0 : item.label === "PPMP" && perms.PPMP))
+        .map((item, i) => (i === 0 ? { ...item, section: "IT Department" } : item))
+    : [];
+  const nav = [...baseNav, ...moduleNav];
 
   return <div className="min-h-screen bg-white text-neutral-900">
     <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-neutral-200 bg-neutral-50 transition-transform duration-200 ${open ? "translate-x-0" : "-translate-x-full"}`}>

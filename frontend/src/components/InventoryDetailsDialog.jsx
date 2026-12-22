@@ -25,7 +25,8 @@ function Fact({ label, mono, wide, children }) {
 }
 
 /** Everything about one unit, including the fields the table leaves out (connection, power supply, remarks…). */
-export function InventoryDetailsDialog({ asset: a, onClose, onEdit, onDelete, onLogPm, onViewReport, onPmChanged }) {
+/** onEdit / onDelete / onLogPm are optional: leave them out (and set readOnlyPm) for a view-only dialog. */
+export function InventoryDetailsDialog({ asset: a, onClose, onEdit, onDelete, onLogPm, onViewReport, onPmChanged, readOnlyPm = false }) {
   const [logs, setLogs] = useState(null); // null = loading
   const [logError, setLogError] = useState("");
   useEffect(() => { let live = true; setLogs(null); api(`/admin/inventory/${a.id}/pm`).then((r) => live && setLogs(r.data || [])).catch(() => live && setLogs([])); return () => { live = false; }; }, [a.id, a.last_pm_at]);
@@ -94,7 +95,7 @@ export function InventoryDetailsDialog({ asset: a, onClose, onEdit, onDelete, on
             <div className="mt-3 rounded-xl border border-slate-200 bg-white">
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">History</span>
-                {a.status !== "Disposed" && <Button size="sm" variant="outline" onClick={onLogPm} className="gap-1.5 rounded-lg"><CalendarCheck size={13} /> Log PM</Button>}
+                {a.status !== "Disposed" && onLogPm && !readOnlyPm && <Button size="sm" variant="outline" onClick={onLogPm} className="gap-1.5 rounded-lg"><CalendarCheck size={13} /> Log PM</Button>}
               </div>
               {logs === null ? <p className="px-4 py-3 text-sm text-slate-400">Loading…</p> : logs.length === 0 ? <p className="px-4 py-3 text-sm text-slate-400">No preventive maintenance logged yet.</p> : (
                 <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto">
@@ -102,7 +103,7 @@ export function InventoryDetailsDialog({ asset: a, onClose, onEdit, onDelete, on
                     <li key={l.id} className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm">
                       <div className="min-w-0"><div className="font-medium text-slate-900">{fmtDay(l.performed_on)} <Badge className={l.result === "Good" ? PM_STYLE.ok : PM_STYLE.soon}>{l.result}</Badge></div><div className="text-xs text-slate-500">by {l.performed_by}{l.notes ? ` · ${l.notes}` : ""}</div></div>
                       {l.has_report && onViewReport && <button type="button" onClick={() => onViewReport(l.id)} className="ml-auto shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">View report</button>}
-                      <button type="button" onClick={() => removeLog(l.id)} aria-label="Delete PM record" title="Delete PM record" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>
+                      {!readOnlyPm && <button type="button" onClick={() => removeLog(l.id)} aria-label="Delete PM record" title="Delete PM record" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}
                     </li>
                   ))}
                 </ul>
@@ -123,7 +124,7 @@ export function InventoryDetailsDialog({ asset: a, onClose, onEdit, onDelete, on
 
         <DialogFooter className={cn(FOOTER_BAR, "sm:justify-between")}>
           {onDelete ? <Button variant="outline" onClick={onDelete} className="gap-2 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"><Trash2 size={15} /> Delete</Button> : <span />}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row"><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={onEdit} className="gap-2"><Pencil size={15} /> Edit</Button></div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row"><Button variant="outline" onClick={onClose}>Close</Button>{onEdit && <Button onClick={onEdit} className="gap-2"><Pencil size={15} /> Edit</Button>}</div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -44,7 +44,14 @@ const BIOMED_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Una
 const EMPLOYEE_PAGES = ["Dashboard", "New Request", "Request History", "Borrow Equipment", "My Borrows"];
 
 /** The pages a signed-in person may open. */
-export const pagesFor = (user) => (user?.role === "it_super_admin" ? SUPER_ADMIN_PAGES : user?.role === "it_admin" ? (user?.team === "biomed" ? BIOMED_PAGES : IT_ADMIN_PAGES) : EMPLOYEE_PAGES);
+const basePagesFor = (user) => (user?.role === "it_super_admin" ? SUPER_ADMIN_PAGES : user?.role === "it_admin" ? (user?.team === "biomed" ? BIOMED_PAGES : IT_ADMIN_PAGES) : EMPLOYEE_PAGES);
+
+/** The IT Department modules an IT Admin can be given access to in Settings (the Super Admin always has all of them). */
+export const MODULE_PAGES = ["Asset Management", "Preventive Maintenance", "PPMP"];
+/** Pages an account may open: those of its role, plus the modules it was given access to. */
+export const pagesFor = (user) => (user?.role === "it_admin" ? [...basePagesFor(user), ...MODULE_PAGES.filter((p) => user.permissions?.[p])] : basePagesFor(user));
+/** "edit", "view" or null for a module page. The Super Admin always has edit. */
+export const moduleLevel = (user, page) => (user?.role === "it_super_admin" ? "edit" : user?.role === "it_admin" ? user.permissions?.[page] || null : null);
 
 /** Change the address bar without reloading; does nothing when it is already there. */
 export function go(path, replace = false) {

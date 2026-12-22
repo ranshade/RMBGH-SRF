@@ -56,7 +56,7 @@ export function InventoryPmHistoryDialog({ asset: a, reports, onClose, onView, o
         </DialogBody>
         <DialogFooter className={cn(FOOTER_BAR, "sm:justify-end")}>
           <Button variant="outline" onClick={onClose}>Close</Button>
-          {a.status !== "Disposed" && <Button onClick={onNew} className="gap-2"><CalendarCheck size={15} /> New PM report</Button>}
+          {a.status !== "Disposed" && onNew && <Button onClick={onNew} className="gap-2"><CalendarCheck size={15} /> New PM report</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

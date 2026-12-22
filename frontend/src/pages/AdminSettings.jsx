@@ -3,6 +3,7 @@ import { ArrowLeftRight, BellRing, Boxes, ChartNoAxesCombined, ClipboardCheck, C
 import { PageHeader } from "@/components/PageHeader";
 import { InfoTile } from "@/components/InfoTile";
 import { UnderDevelopmentDialog } from "@/components/PageUnderDevelopment";
+import { RolePermissions } from "@/components/RolePermissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,7 +72,7 @@ export function AdminSettings({ notify, onPagesChanged }) {
 
   return (
     <div className="page-shell">
-      <PageHeader icon={Settings} title="Settings" description="Control which pages are available, and set portal and interface preferences." />
+      <PageHeader icon={Settings} title="Settings" description="Control which pages are available, who can change the IT Department modules, and set portal and interface preferences." />
 
       {loading ? <Card className="mt-6"><CardContent><p className="text-sm text-slate-500">Loading settings…</p></CardContent></Card> : (
         <div className="mt-6 space-y-5">
@@ -107,6 +108,8 @@ export function AdminSettings({ notify, onPagesChanged }) {
               ); })}
             </CardContent>
           </Card>
+
+          <RolePermissions notify={notify} />
 
           {settings && (
             <Card>

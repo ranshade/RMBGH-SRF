@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\ModulePermission;
 use App\Models\PageSetting;
 use App\Support\PortalPages;
 use Illuminate\Http\Request;
@@ -17,8 +18,11 @@ class PageSettingsController extends Controller {
     }
 
     /** Any signed-in user: which pages are currently turned off. */
-    public function disabled() {
-        return response()->json(['data' => PageSetting::where('enabled', false)->whereIn('page', PortalPages::keys())->pluck('page')->values()]);
+    public function disabled(Request $request) {
+        return response()->json([
+            'data' => PageSetting::where('enabled', false)->whereIn('page', PortalPages::keys())->pluck('page')->values(),
+            'permissions' => ModulePermission::mapFor($request->user()), // so a change in Settings shows up without signing in again
+        ]);
     }
 
     /** Super Admin: every switchable page with its state. */

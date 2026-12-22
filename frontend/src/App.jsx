@@ -29,7 +29,7 @@ import { AdminPpmp } from "@/pages/AdminPpmp";
 import { PageOffBanner, PageUnderDevelopment, UnderDevelopmentDialog } from "@/components/PageUnderDevelopment";
 import { DisplayBoard } from "@/pages/DisplayBoard";
 import { isDisplayMode } from "@/lib/display";
-import { LOGIN_PATH, go, pageFromPath, pagesFor, pathFor } from "@/lib/router";
+import { LOGIN_PATH, go, moduleLevel, pageFromPath, pagesFor, pathFor } from "@/lib/router";
 
 // The page named in the address (for example /rmbgh-srf/request-history); anything else starts on the Dashboard.
 const startPage = () => { const p = pageFromPath(); return p && p !== "login" ? p : "Dashboard"; };
@@ -48,7 +48,7 @@ export default function App() {
   const [disabledPages, setDisabledPages] = useState([]);
   const [newOff, setNewOff] = useState(false);
   const disabledRef = useRef([]); disabledRef.current = disabledPages;
-  const loadPages = useCallback(async () => { try { const r = await api("/pages"); setDisabledPages(r.data || []); } catch { /* keep what we had */ } }, []);
+  const loadPages = useCallback(async () => { try { const r = await api("/pages"); setDisabledPages(r.data || []); setUser((u) => (u && JSON.stringify(u.permissions || {}) !== JSON.stringify(r.permissions || {}) ? { ...u, permissions: r.permissions || {} } : u)); } catch { /* keep what we had */ } }, []);
   const [filters, setFilters] = useState(blankFilters);
   const [toast, setToast] = useState(null);
   const [activePage, setActivePage] = useState(startPage);
@@ -318,15 +318,15 @@ export default function App() {
   else if (isSuperAdmin(user) && activePage === "Users") content = <AdminUsers notify={notify} currentUser={user} />;
   else if (admin && activePage === "Service Requests") content = <AdminReports reports={activeRequests} total={reports.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (activeRequests.length ? downloadExcel(activeRequests, `service-requests-${stamp()}.xls`, "RMBGH SERVICE REQUESTS") : notify("No requests to export.", "error"))} />;
   else if (admin && activePage === "Resolved Requests") content = <AdminReports mode="resolved" reports={resolvedRequests} total={reports.filter((r) => r.status === "Resolved").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (resolvedRequests.length ? downloadExcel(resolvedRequests, `resolved-requests-${stamp()}.xls`, "RMBGH RESOLVED REQUESTS") : notify("No resolved requests to export.", "error"))} />;
-  else if (isSuperAdmin(user) && activePage === "PPMP") content = <AdminPpmp notify={notify} />;
+  else if (moduleLevel(user, "PPMP") && activePage === "PPMP") content = <AdminPpmp notify={notify} canEdit={moduleLevel(user, "PPMP") === "edit"} />;
   else if (admin && activePage === "Unable to Complete") content = <UnableRequests reports={reports} onOpen={openReport} onReopen={(ticket) => updateReport(ticket, { status: "In progress" }, "Request reopened and moved back to In progress.")} onGenerate={(rows) => (rows.length ? downloadExcel(rows, `unable-to-complete-${stamp()}.xls`, "RMBGH SERVICE REQUESTS · UNABLE TO COMPLETE") : notify("No requests to export.", "error"))} />;
   else if (admin && activePage === "Reports & Analytics") content = <AdminAnalytics reports={reports} onGenerate={() => (reports.length ? downloadExcel(reports, `service-request-analytics-${stamp()}.xls`, "RMBGH SERVICE REQUEST ANALYTICS") : notify("No requests to export.", "error"))} />;
   else if (!admin && activePage === "Borrow Equipment") content = <BorrowCatalog notify={notify} onSubmitted={() => setActivePage("My Borrows")} />;
   else if (!admin && activePage === "My Borrows") content = <MyBorrows notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
   else if (admin && activePage === "Borrow Requests") content = <AdminBorrowRequests notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
   else if (admin && activePage === "Borrow Inventory") content = <AdminBorrowItems notify={notify} />;
-  else if (isSuperAdmin(user) && activePage === "Asset Management") content = <AdminInventory notify={notify} />;
-  else if (isSuperAdmin(user) && activePage === "Preventive Maintenance") content = <AdminPreventiveMaintenance notify={notify} />;
+  else if (moduleLevel(user, "Asset Management") && activePage === "Asset Management") content = <AdminInventory notify={notify} canEdit={moduleLevel(user, "Asset Management") === "edit"} canLogPm={moduleLevel(user, "Preventive Maintenance") === "edit"} />;
+  else if (moduleLevel(user, "Preventive Maintenance") && activePage === "Preventive Maintenance") content = <AdminPreventiveMaintenance notify={notify} canEdit={moduleLevel(user, "Preventive Maintenance") === "edit"} canEditAssets={moduleLevel(user, "Asset Management") === "edit"} />;
   else if (isSuperAdmin(user) && activePage === "Settings") content = <AdminSettings notify={notify} onPagesChanged={loadPages} />;
   else if (isSuperAdmin(user) && activePage === "Activity Logs") content = <ActivityLogs notify={notify} />;
   else content = <MyReports reports={reports} loading={loading} onOpen={openReport} />;
