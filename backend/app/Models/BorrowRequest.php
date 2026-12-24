@@ -10,4 +10,5 @@ class BorrowRequest extends Model {
     public function item() { return $this->belongsTo(BorrowItem::class,'borrow_item_id'); }
     public function borrower() { return $this->belongsTo(User::class,'borrower_id'); }
     public function handler() { return $this->belongsTo(User::class,'handled_by'); }
+    public function events() { return $this->hasMany(BorrowRequestEvent::class)->orderBy('id'); }
 }

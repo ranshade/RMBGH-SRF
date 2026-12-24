@@ -15,6 +15,7 @@ const SLUGS = {
   "Asset Management": "asset-management",
   "Preventive Maintenance": "preventive-maintenance",
   "PPMP": "ppmp",
+  "Item Requests": "item-requests",
   "Reports & Analytics": "reports-analytics",
   "Settings": "settings",
   "Activity Logs": "activity-logs",
@@ -22,6 +23,8 @@ const SLUGS = {
   "Request History": "request-history",
   "Borrow Equipment": "borrow-equipment",
   "My Borrows": "my-borrows",
+  "Request Items": "request-items",
+  "System Requests": "system-requests",
 };
 const BY_SLUG = { ...Object.fromEntries(Object.entries(SLUGS).map(([page, slug]) => [slug, page])), "it-inventory": "Asset Management" }; // old bookmarks
 
@@ -37,17 +40,17 @@ export function pageFromPath(pathname = window.location.pathname) {
 }
 
 // Staff can also file and follow their own requests (for example Bio-Med staff sending a request to IT).
-const OWN_REQUEST_PAGES = ["New Request", "Request History"];
+const OWN_REQUEST_PAGES = ["New Request", "Request History", "Request Items", "System Requests"];
 const IT_ADMIN_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", ...OWN_REQUEST_PAGES];
-const SUPER_ADMIN_PAGES = ["Dashboard", "Users", "Service Requests", "Resolved Requests", "Unable to Complete", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", "Asset Management", "Preventive Maintenance", "PPMP", ...OWN_REQUEST_PAGES, "Settings", "Activity Logs"];
-const BIOMED_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Reports & Analytics", "New Request", "Request History"];
-const EMPLOYEE_PAGES = ["Dashboard", "New Request", "Request History", "Borrow Equipment", "My Borrows"];
+const SUPER_ADMIN_PAGES = ["Dashboard", "Users", "Service Requests", "Resolved Requests", "Unable to Complete", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", "Asset Management", "Preventive Maintenance", "PPMP", "Item Requests", ...OWN_REQUEST_PAGES, "Settings", "Activity Logs"];
+const BIOMED_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Reports & Analytics", "New Request", "Request History", "Request Items", "System Requests"];
+const EMPLOYEE_PAGES = ["Dashboard", "New Request", "Request History", "Request Items", "System Requests", "Borrow Equipment", "My Borrows"];
 
 /** The pages a signed-in person may open. */
 const basePagesFor = (user) => (user?.role === "it_super_admin" ? SUPER_ADMIN_PAGES : user?.role === "it_admin" ? (user?.team === "biomed" ? BIOMED_PAGES : IT_ADMIN_PAGES) : EMPLOYEE_PAGES);
 
 /** The IT Department modules an IT Admin can be given access to in Settings (the Super Admin always has all of them). */
-export const MODULE_PAGES = ["Asset Management", "Preventive Maintenance", "PPMP"];
+export const MODULE_PAGES = ["Asset Management", "Preventive Maintenance", "PPMP", "Item Requests"];
 /** Pages an account may open: those of its role, plus the modules it was given access to. */
 export const pagesFor = (user) => (user?.role === "it_admin" ? [...basePagesFor(user), ...MODULE_PAGES.filter((p) => user.permissions?.[p])] : basePagesFor(user));
 /** "edit", "view" or null for a module page. The Super Admin always has edit. */

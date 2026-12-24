@@ -4,34 +4,54 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { FormAlert, FormField } from "@/components/FormField";
+import { FormAlert } from "@/components/FormField";
 import { fmtDate, fmtTime } from "@/lib/format";
 import { fmtDay } from "@/lib/borrow";
 import { useSubmit } from "@/lib/useSubmit";
-import { maxLength, required, useForm } from "@/lib/validation";
+import { cn } from "@/lib/utils";
 
 function Detail({ label, children }) {
   return <div className="min-w-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-slate-900">{children || "—"}</dd></div>;
 }
 const stamp = (iso) => (iso ? `${fmtDate(iso)} · ${fmtTime(iso)}` : null);
+const STEP_LABEL = { Approved: "Approved", Rejected: "Rejected", Borrowed: "Released to borrower", Returned: "Returned", Cancelled: "Cancelled" };
+const DOT = { Approved: "bg-emerald-500", Rejected: "bg-rose-500", Borrowed: "bg-sky-500", Returned: "bg-indigo-500", Cancelled: "bg-slate-400", Requested: "bg-slate-400" };
+// What the approver is asked to write for the next step.
+const NOTE = {
+  Pending: { hint: "Optional when approving. Required when rejecting. The borrower sees this.", placeholder: "e.g. Please pick it up at the IT Office, 2nd floor." },
+  Approved: { hint: "Optional. The borrower sees this.", placeholder: "e.g. Released with the charger and carrying bag." },
+  Borrowed: { hint: "Optional. Kept with the request.", placeholder: "e.g. Returned in good condition." },
+};
 
 /**
- * One borrow request. staff = IT admin view (approve / reject / release / return),
+ * One borrow request. staff = IT admin view (approve / reject / release / return, each with remarks),
  * otherwise the borrower view (cancel). onAction(status, remarks) and onCancel() must throw on failure.
  */
 export function BorrowDetailDialog({ request, staff, onClose, onAction, onCancel }) {
   const { busy, serverError, run } = useSubmit(() => {});
-  const [mode, setMode] = useState(null); // null | 'reject' | 'cancel'
-  const reject = useForm({ remarks: "" }, () => ({ remarks: [required("Reason"), maxLength("Reason", 500)] }));
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState("");
   const r = request;
-  const act = (status, remarks) => run(async () => { await onAction(status, remarks); setMode(null); });
-  const submitReject = reject.handleSubmit((v) => act("Rejected", v.remarks.trim()));
+  const canAct = staff && ["Pending", "Approved", "Borrowed"].includes(r.status);
 
-  const timeline = [["Requested", stamp(r.created_at)], ["Approved", stamp(r.approved_at)], ["Released to borrower", stamp(r.borrowed_at)], ["Returned", stamp(r.returned_at)]].filter(([, when]) => when);
+  const act = (status) => {
+    const text = note.trim();
+    if (status === "Rejected" && !text) { setNoteError("Add a reason for rejecting. The borrower will see it."); return; }
+    setNoteError("");
+    return run(async () => { await onAction(status, text); setNote(""); });
+  };
+
+  // The whole story: who did what, when, and what they wrote.
+  const events = r.events || [];
+  const steps = [{ key: "requested", status: "Requested", label: "Requested", by: r.borrower, at: r.created_at, remarks: null }, ...(events.length
+    ? events.map((e, i) => ({ key: `${e.status}-${i}`, status: e.status, label: STEP_LABEL[e.status] || e.status, by: e.by, at: e.at, remarks: e.remarks }))
+    : [["Approved", r.approved_at], ["Borrowed", r.borrowed_at], ["Returned", r.returned_at]].filter(([, at]) => at).map(([s, at]) => ({ key: s, status: s, label: STEP_LABEL[s], by: r.handled_by, at, remarks: null })))];
+  const legacyNote = !events.length && r.remarks ? r.remarks : null;
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent aria-describedby="borrow-detail-desc" className="max-w-xl">
+      <DialogContent aria-describedby="borrow-detail-desc" className="max-h-[92dvh] max-w-xl overflow-y-auto">
         <div className="space-y-4">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2"><PackageCheck size={18} className="text-brand" /> {r.item.name} × {r.quantity}</DialogTitle>
@@ -44,44 +64,50 @@ export function BorrowDetailDialog({ request, staff, onClose, onAction, onCancel
             <Detail label="Date needed">{fmtDay(r.date_needed)}</Detail>
             <Detail label="Return by">{fmtDay(r.expected_return_date)}</Detail>
             <div className="sm:col-span-2"><Detail label="Purpose"><span className="whitespace-pre-wrap font-normal">{r.purpose}</span></Detail></div>
-            {r.remarks && <div className="sm:col-span-2"><Detail label={r.status === "Rejected" ? "Reason for rejection" : "IT remarks"}><span className="whitespace-pre-wrap font-normal">{r.remarks}</span></Detail></div>}
+            {legacyNote && <div className="sm:col-span-2"><Detail label={r.status === "Rejected" ? "Reason for rejection" : "IT remarks"}><span className="whitespace-pre-wrap font-normal">{legacyNote}</span></Detail></div>}
           </dl>
 
-          <ol className="space-y-1.5 border-l-2 border-slate-200 pl-4">
-            {timeline.map(([label, when]) => <li key={label} className="text-xs text-slate-500"><span className="font-semibold text-slate-700">{label}</span> · {when}</li>)}
-            {r.handled_by && <li className="text-xs text-slate-500">Handled by <span className="font-semibold text-slate-700">{r.handled_by}</span></li>}
+          <ol aria-label="History" className="space-y-0">
+            {steps.map((s, i) => (
+              <li key={s.key} className="relative flex gap-3 pb-4 last:pb-0">
+                {i < steps.length - 1 && <span aria-hidden className="absolute left-[5px] top-3 h-full w-px bg-slate-200" />}
+                <span className={cn("relative mt-1.5 size-[11px] shrink-0 rounded-full ring-4 ring-white", DOT[s.status] || "bg-slate-400")} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2 text-sm"><span className="font-semibold text-slate-900">{s.label}</span><span className="text-xs text-slate-500">{[s.by && `by ${s.by}`, stamp(s.at)].filter(Boolean).join(" · ")}</span></div>
+                  {s.remarks && <p className={cn("mt-1.5 whitespace-pre-wrap break-words rounded-lg border px-3 py-2 text-sm", s.status === "Rejected" ? "border-rose-200 bg-rose-50/70 text-rose-900" : "border-slate-200 bg-slate-50 text-slate-700")}><span className="mr-1 text-[11px] font-semibold uppercase tracking-wide opacity-70">Remarks</span><br />{s.remarks}</p>}
+                </div>
+              </li>
+            ))}
           </ol>
 
-          {mode === "reject" && (
-            <form onSubmit={submitReject} noValidate className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/40 p-4">
-              <FormField id="remarks" label="Reason for rejection" required error={reject.shown("remarks")} hint="The borrower will see this.">
-                <Textarea {...reject.bind("remarks")} autoFocus rows={2} maxLength={500} className="resize-none bg-white" placeholder="e.g. Item is reserved for an audit." />
-              </FormField>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={() => setMode(null)} disabled={busy}>Back</Button>
-                <Button type="submit" variant="destructive" size="sm" disabled={busy}>{busy ? "Rejecting…" : "Confirm rejection"}</Button>
-              </div>
-            </form>
+          {canAct && (
+            <div className="space-y-1.5">
+              <label htmlFor="borrow-note" className="text-sm font-medium text-slate-800">Remarks {r.status === "Pending" && <span className="font-normal text-slate-400">(required if you reject)</span>}</label>
+              <Textarea id="borrow-note" value={note} onChange={(e) => { setNote(e.target.value); if (noteError) setNoteError(""); }} rows={2} maxLength={500} aria-invalid={noteError ? true : undefined} className={cn("resize-none", noteError && "border-rose-300")} placeholder={NOTE[r.status].placeholder} />
+              <div className="flex items-center justify-between gap-3 text-xs"><span className={noteError ? "font-medium text-rose-600" : "text-slate-500"} role={noteError ? "alert" : undefined}>{noteError || NOTE[r.status].hint}</span><span className="tabular-nums text-slate-400">{note.length}/500</span></div>
+            </div>
           )}
-          {mode === "cancel" && (
+
+          {confirmCancel && (
             <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/40 p-4">
               <p className="text-sm text-slate-700">Cancel this borrow request? This cannot be undone.</p>
               <div className="flex justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={() => setMode(null)} disabled={busy}>Keep request</Button>
-                <Button variant="destructive" size="sm" disabled={busy} onClick={() => run(async () => { await onCancel(); setMode(null); })}>{busy ? "Cancelling…" : "Yes, cancel request"}</Button>
+                <Button variant="outline" size="sm" onClick={() => setConfirmCancel(false)} disabled={busy}>Keep request</Button>
+                <Button variant="destructive" size="sm" disabled={busy} onClick={() => run(async () => { await onCancel(); setConfirmCancel(false); })}>{busy ? "Cancelling…" : "Yes, cancel request"}</Button>
               </div>
             </div>
           )}
 
           <FormAlert>{serverError}</FormAlert>
 
-          {!mode && (
+          {!confirmCancel && (
             <DialogFooter className="mt-2">
               <Button variant="outline" onClick={onClose}>Close</Button>
-              {staff && r.status === "Pending" && <><Button variant="outline" className="border-rose-200 text-rose-600 hover:bg-rose-50" onClick={() => setMode("reject")}>Reject</Button><Button variant="primary" disabled={busy} onClick={() => act("Approved")}>{busy ? "Saving…" : "Approve"}</Button></>}
-              {staff && r.status === "Approved" && <><Button variant="outline" className="border-rose-200 text-rose-600 hover:bg-rose-50" onClick={() => setMode("reject")}>Reject</Button><Button variant="primary" disabled={busy} onClick={() => act("Borrowed")}>{busy ? "Saving…" : "Release item"}</Button></>}
+              {staff && ["Pending", "Approved"].includes(r.status) && <Button variant="outline" className="border-rose-200 text-rose-600 hover:bg-rose-50" disabled={busy} onClick={() => act("Rejected")}>Reject</Button>}
+              {staff && r.status === "Pending" && <Button variant="primary" disabled={busy} onClick={() => act("Approved")}>{busy ? "Saving…" : "Approve"}</Button>}
+              {staff && r.status === "Approved" && <Button variant="primary" disabled={busy} onClick={() => act("Borrowed")}>{busy ? "Saving…" : "Release item"}</Button>}
               {staff && r.status === "Borrowed" && <Button variant="success" disabled={busy} onClick={() => act("Returned")}>{busy ? "Saving…" : "Mark as returned"}</Button>}
-              {!staff && ["Pending", "Approved"].includes(r.status) && <Button variant="outline" className="border-rose-200 text-rose-600 hover:bg-rose-50" onClick={() => setMode("cancel")}>Cancel request</Button>}
+              {!staff && ["Pending", "Approved"].includes(r.status) && <Button variant="outline" className="border-rose-200 text-rose-600 hover:bg-rose-50" onClick={() => setConfirmCancel(true)}>Cancel request</Button>}
             </DialogFooter>
           )}
         </div>

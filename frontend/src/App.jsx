@@ -26,6 +26,9 @@ import { AdminInventory } from "@/pages/AdminInventory";
 import { AdminPreventiveMaintenance } from "@/pages/AdminPreventiveMaintenance";
 import { UnableRequests } from "@/pages/UnableRequests";
 import { AdminPpmp } from "@/pages/AdminPpmp";
+import { AdminItemRequests } from "@/pages/AdminItemRequests";
+import { SystemRequests } from "@/pages/SystemRequests";
+import { RequestItems } from "@/pages/RequestItems";
 import { PageOffBanner, PageUnderDevelopment, UnderDevelopmentDialog } from "@/components/PageUnderDevelopment";
 import { DisplayBoard } from "@/pages/DisplayBoard";
 import { isDisplayMode } from "@/lib/display";
@@ -46,9 +49,11 @@ export default function App() {
   const [showNew, setShowNew] = useState(false);
   // Pages the Super Admin turned off (shown as "Page Under Development" to everyone else).
   const [disabledPages, setDisabledPages] = useState([]);
+  const [hiddenPages, setHiddenPages] = useState([]); // turned off AND hidden: not in the menu, cannot be opened
+  const hiddenRef = useRef([]); hiddenRef.current = hiddenPages;
   const [newOff, setNewOff] = useState(false);
   const disabledRef = useRef([]); disabledRef.current = disabledPages;
-  const loadPages = useCallback(async () => { try { const r = await api("/pages"); setDisabledPages(r.data || []); setUser((u) => (u && JSON.stringify(u.permissions || {}) !== JSON.stringify(r.permissions || {}) ? { ...u, permissions: r.permissions || {} } : u)); } catch { /* keep what we had */ } }, []);
+  const loadPages = useCallback(async () => { try { const r = await api("/pages"); setDisabledPages(r.data || []); setHiddenPages(r.hidden || []); setUser((u) => (u && JSON.stringify(u.permissions || {}) !== JSON.stringify(r.permissions || {}) ? { ...u, permissions: r.permissions || {} } : u)); } catch { /* keep what we had */ } }, []);
   const [filters, setFilters] = useState(blankFilters);
   const [toast, setToast] = useState(null);
   const [activePage, setActivePage] = useState(startPage);
@@ -178,11 +183,11 @@ export default function App() {
     if (!user) { go(LOGIN_PATH, true); firstUrlSync.current = true; return; }
     if (user.must_change_password) return;
     let page = activePage;
-    if (page === "New Request") { if (!isSuperAdmin(user) && disabledRef.current.includes("New Request")) setNewOff(true); else setShowNew(true); page = "Dashboard"; setActivePage(page); } // /new-request opens the form over the Dashboard
-    else if (!pagesFor(user).includes(page)) { page = "Dashboard"; setActivePage(page); }       // a page this account may not open
+    if (page === "New Request") { if (!isSuperAdmin(user) && hiddenRef.current.includes("New Request")) { /* hidden for everyone but the Super Admin */ } else if (!isSuperAdmin(user) && disabledRef.current.includes("New Request")) setNewOff(true); else setShowNew(true); page = "Dashboard"; setActivePage(page); } // /new-request opens the form over the Dashboard
+    else if (!pagesFor(user).includes(page) || (!isSuperAdmin(user) && hiddenRef.current.includes(page))) { page = "Dashboard"; setActivePage(page); }       // a page this account may not open
     go(pathFor(page), firstUrlSync.current); // replace the first time so Back doesn't land on a redirect
     firstUrlSync.current = false;
-  }, [booting, user, activePage]);
+  }, [booting, user, activePage, hiddenPages]);
   // Browser Back / Forward.
   useEffect(() => {
     if (!user || isDisplayMode()) return;
@@ -294,10 +299,10 @@ export default function App() {
   const activeRequests = useMemo(() => filtered.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete"), [filtered]);
   const resolvedRequests = useMemo(() => filtered.filter((r) => r.status === "Resolved"), [filtered]);
 
-  const navigate = (item) => { const label = typeof item === "string" ? item : item.label; if (label === "New Request") { if (!isSuperAdmin(user) && disabledPages.includes("New Request")) setNewOff(true); else setShowNew(true); return; } setActivePage(label); };
+  const navigate = (item) => { const label = typeof item === "string" ? item : item.label; if (!isSuperAdmin(user) && hiddenPages.includes(label)) return; if (label === "New Request") { if (!isSuperAdmin(user) && disabledPages.includes("New Request")) setNewOff(true); else setShowNew(true); return; } setActivePage(label); };
 
   useEffect(() => { // which pages are turned off: on sign-in, then every 20 seconds
-    if (!user) { setDisabledPages([]); return undefined; }
+    if (!user) { setDisabledPages([]); setHiddenPages([]); return undefined; }
     loadPages();
     const t = setInterval(loadPages, 20000);
     return () => clearInterval(t);
@@ -319,6 +324,9 @@ export default function App() {
   else if (admin && activePage === "Service Requests") content = <AdminReports reports={activeRequests} total={reports.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (activeRequests.length ? downloadExcel(activeRequests, `service-requests-${stamp()}.xls`, "RMBGH SERVICE REQUESTS") : notify("No requests to export.", "error"))} />;
   else if (admin && activePage === "Resolved Requests") content = <AdminReports mode="resolved" reports={resolvedRequests} total={reports.filter((r) => r.status === "Resolved").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (resolvedRequests.length ? downloadExcel(resolvedRequests, `resolved-requests-${stamp()}.xls`, "RMBGH RESOLVED REQUESTS") : notify("No resolved requests to export.", "error"))} />;
   else if (moduleLevel(user, "PPMP") && activePage === "PPMP") content = <AdminPpmp notify={notify} canEdit={moduleLevel(user, "PPMP") === "edit"} />;
+  else if (activePage === "System Requests") content = <SystemRequests user={user} reviewer={!!moduleLevel(user, "System Requests")} canReview={moduleLevel(user, "System Requests") === "edit"} notify={notify} />;
+  else if (activePage === "Request Items") content = <RequestItems notify={notify} />;
+  else if (moduleLevel(user, "Item Requests") && activePage === "Item Requests") content = <AdminItemRequests notify={notify} canEdit={moduleLevel(user, "Item Requests") === "edit"} />;
   else if (admin && activePage === "Unable to Complete") content = <UnableRequests reports={reports} onOpen={openReport} onReopen={(ticket) => updateReport(ticket, { status: "In progress" }, "Request reopened and moved back to In progress.")} onGenerate={(rows) => (rows.length ? downloadExcel(rows, `unable-to-complete-${stamp()}.xls`, "RMBGH SERVICE REQUESTS · UNABLE TO COMPLETE") : notify("No requests to export.", "error"))} />;
   else if (admin && activePage === "Reports & Analytics") content = <AdminAnalytics reports={reports} onGenerate={() => (reports.length ? downloadExcel(reports, `service-request-analytics-${stamp()}.xls`, "RMBGH SERVICE REQUEST ANALYTICS") : notify("No requests to export.", "error"))} />;
   else if (!admin && activePage === "Borrow Equipment") content = <BorrowCatalog notify={notify} onSubmitted={() => setActivePage("My Borrows")} />;
@@ -331,13 +339,13 @@ export default function App() {
   else if (isSuperAdmin(user) && activePage === "Activity Logs") content = <ActivityLogs notify={notify} />;
   else content = <MyReports reports={reports} loading={loading} onOpen={openReport} />;
   // A page turned off in Settings: everyone but the Super Admin sees the message; the Super Admin sees a reminder.
-  if (disabledPages.includes(activePage)) {
+  if (disabledPages.includes(activePage) || (isSuperAdmin(user) && hiddenPages.includes(activePage))) {
     if (!isSuperAdmin(user)) content = <PageUnderDevelopment onHome={activePage === "Dashboard" ? null : () => setActivePage("Dashboard")} />;
-    else content = <><PageOffBanner onSettings={() => setActivePage("Settings")} />{content}</>;
+    else content = <><PageOffBanner hidden={hiddenPages.includes(activePage)} onSettings={() => setActivePage("Settings")} />{content}</>;
   }
 
   return <>
-    <Shell user={user} activePage={activePage} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} actingAs={actingAs} onActingAs={chooseActingAs} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
+    <Shell user={user} activePage={activePage} hiddenPages={hiddenPages} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} actingAs={actingAs} onActingAs={chooseActingAs} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
     {passwordDialog && <ChangePasswordDialog onClose={() => setPasswordDialog(false)} onSubmit={changePassword} />}
     {newOff && <UnderDevelopmentDialog onClose={() => setNewOff(false)} />}
     {showNew && <NewReportModal user={user} onClose={() => setShowNew(false)} onSubmit={submitReport} />}

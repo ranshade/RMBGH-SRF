@@ -10,18 +10,18 @@ export const TONES = {
   rose: { card: "from-rose-50 to-white", icon: "bg-rose-100 text-rose-700" },
 };
 
-/** KPI card: label, big number, icon chip. tone = slate | sky | amber | emerald | rose */
+/** KPI card (shadcnblocks "Stats Card 1" style): muted label, big value, small note below. tone colors only the icon. */
 export function StatCard({ label, value, icon: Icon, tone = "sky", hint, className }) {
-  const t = TONES[tone] || TONES.sky;
+  const color = (TONES[tone] || TONES.sky).icon.split(" ").find((c) => c.startsWith("text-"));
   return (
-    <Card className={cn("bg-gradient-to-br transition duration-200 hover:-translate-y-0.5 hover:shadow-md", t.card, className)}>
+    <Card className={cn("bg-white shadow-sm", className)}>
       <CardContent className="p-5">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-sm text-slate-500">{label}</span>
-          {Icon && <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", t.icon)}><Icon size={17} /></span>}
+          <span className="text-sm font-medium text-slate-500">{label}</span>
+          {Icon && <Icon size={16} aria-hidden="true" className={cn("shrink-0", color)} />}
         </div>
-        <div className="mt-3 text-3xl font-semibold tabular-nums tracking-tight text-slate-900">{value}</div>
-        {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
+        <div className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-slate-900">{value}</div>
+        {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
       </CardContent>
     </Card>
   );

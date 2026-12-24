@@ -7,7 +7,9 @@ class ModulePermission extends Model {
     public const MODULES = [
         'Asset Management'       => 'Add, edit and delete IT inventory units and categories.',
         'Preventive Maintenance' => 'Create PM reports and log maintenance on units.',
+        'System Requests'        => 'View: see all departments\' requests. Edit: also review them (IT section and status).',
         'PPMP'                   => 'Create and change the PPMP and its items.',
+        'Item Requests'          => 'Approve or reject the new-item requests of departments.',
     ];
     public const LEVELS = ['view' => 1, 'edit' => 2];
     protected $fillable = ['user_id','module','level','granted_by'];

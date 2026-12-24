@@ -4,19 +4,20 @@ use Illuminate\Database\Eloquent\Model;
 
 class PortalNotification extends Model {
     protected $table = 'portal_notifications';
-    protected $fillable = ['user_id','service_request_id','borrow_request_id','type','title','body','read_at'];
+    protected $fillable = ['user_id','service_request_id','borrow_request_id','type','title','body','remarks','read_at'];
     protected function casts(): array { return ['read_at'=>'datetime']; }
     public function serviceRequest() { return $this->belongsTo(ServiceRequest::class); }
     public function borrowRequest() { return $this->belongsTo(BorrowRequest::class); }
 
     /** Notify one user about a ServiceRequest or a BorrowRequest. */
-    public static function toUser(?int $userId, ServiceRequest|BorrowRequest $subject, string $type, string $title, ?string $body = null): void {
+    public static function toUser(?int $userId, ServiceRequest|BorrowRequest $subject, string $type, string $title, ?string $body = null, ?string $remarks = null): void {
         if (!$userId) return;
         static::create([
             'user_id'=>$userId,
             'service_request_id'=>$subject instanceof ServiceRequest ? $subject->id : null,
             'borrow_request_id'=>$subject instanceof BorrowRequest ? $subject->id : null,
-            'type'=>$type,'title'=>$title,'body'=>$body ? mb_strimwidth($body, 0, 160, '…') : null,
+            'type'=>$type,'title'=>$title,'body'=>$body ? mb_strimwidth($body, 0, 220, '…') : null,
+            'remarks'=>$remarks ? mb_strimwidth($remarks, 0, 500, '…') : null, // the approver's own words, shown apart from the message
         ]);
     }
 

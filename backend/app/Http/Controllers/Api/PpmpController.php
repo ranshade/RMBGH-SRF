@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\ItemRequest;
 use App\Models\PpmpItem;
 use App\Models\PpmpPlan;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class PpmpController extends Controller {
         $months = array_map('intval', array_pad(array_slice($i->monthly_qty ?? [], 0, 12), 12, 0));
         return ['id'=>$i->id,'plan_id'=>$i->ppmp_plan_id,'expense_class'=>$i->expense_class,'category'=>$i->category,'item_name'=>$i->item_name,'specification'=>$i->specification,'unit'=>$i->unit,
             'unit_cost'=>(float) $i->unit_cost,'monthly_qty'=>$months,'total_qty'=>array_sum($months),'total_cost'=>$i->totalCost(),'mode'=>$i->mode,'justification'=>$i->justification,'source'=>$i->source,
-            'inventory_asset_ids'=>$i->inventory_asset_ids ?? [],'ticket_numbers'=>$i->ticket_numbers ?? [],'procurement_status'=>$i->procurement_status,'remarks'=>$i->remarks];
+            'inventory_asset_ids'=>$i->inventory_asset_ids ?? [],'ticket_numbers'=>$i->ticket_numbers ?? [],'item_request_ids'=>$i->item_request_ids ?? [],'procurement_status'=>$i->procurement_status,'remarks'=>$i->remarks];
     }
 
     /* ----------------------------------------------------------------- plans */
@@ -94,6 +95,7 @@ class PpmpController extends Controller {
             'source' => ['sometimes',Rule::in(PpmpItem::SOURCES)],
             'inventory_asset_ids' => ['nullable','array','max:200'], 'inventory_asset_ids.*' => ['integer','exists:inventory_assets,id'],
             'ticket_numbers' => ['nullable','array','max:100'], 'ticket_numbers.*' => ['string','max:40'],
+            'item_request_ids' => ['nullable','array','max:200'], 'item_request_ids.*' => ['integer','exists:item_requests,id'],
             'procurement_status' => ['sometimes',Rule::in(PpmpItem::STATUSES)], 'remarks' => ['nullable','string','max:1000'],
         ];
     }
@@ -103,6 +105,7 @@ class PpmpController extends Controller {
         $data = $request->validate($this->itemRules());
         if (array_sum($data['monthly_qty']) < 1) throw ValidationException::withMessages(['monthly_qty' => ['Enter a quantity for at least one month.']]);
         $item = $ppmpPlan->items()->create($data);
+        $this->syncRequests($item);
         ActivityLog::record($request->user(), 'Added a PPMP item', 'FY '.$ppmpPlan->fiscal_year.' · '.$item->item_name);
         return response()->json(['data' => $this->shapeItem($item)], 201);
     }
@@ -118,14 +121,24 @@ class PpmpController extends Controller {
         }
         if (!$data) abort(422, 'Nothing to update.');
         $ppmpItem->update($data);
+        $this->syncRequests($ppmpItem->fresh());
         ActivityLog::record($request->user(), 'Updated a PPMP item', 'FY '.$plan->fiscal_year.' · '.$ppmpItem->item_name);
         return response()->json(['data' => $this->shapeItem($ppmpItem->fresh())]);
+    }
+
+    /** Keep the item requests behind a PPMP line in step with it: In PPMP while planned, Fulfilled once delivered, Approved again if cancelled. */
+    private function syncRequests(PpmpItem $item): void {
+        $ids = $item->item_request_ids ?? [];
+        if (!$ids) return;
+        $status = match ($item->procurement_status) { 'Delivered' => 'Fulfilled', 'Cancelled' => 'Approved', default => 'In PPMP' };
+        ItemRequest::whereIn('id', $ids)->whereIn('status', ['Approved', 'In PPMP', 'Fulfilled'])->update(['status' => $status, 'ppmp_item_id' => $status === 'Approved' ? null : $item->id]);
     }
 
     public function destroyItem(Request $request, PpmpItem $ppmpItem) {
         $plan = $ppmpItem->plan;
         abort_if($plan->locked(), 422, 'This PPMP is approved. Reopen it to remove items.');
         $name = $ppmpItem->item_name;
+        ItemRequest::where('ppmp_item_id', $ppmpItem->id)->whereIn('status', ['In PPMP', 'Fulfilled'])->update(['status' => 'Approved', 'ppmp_item_id' => null]); // the requests are waiting again
         $ppmpItem->delete();
         ActivityLog::record($request->user(), 'Removed a PPMP item', 'FY '.$plan->fiscal_year.' · '.$name);
         return response()->json(['message' => 'Item removed.']);

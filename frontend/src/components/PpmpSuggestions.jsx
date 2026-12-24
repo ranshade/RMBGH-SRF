@@ -1,16 +1,35 @@
 import React from "react";
-import { Boxes, CheckCircle2, ClipboardList, Plus } from "lucide-react";
+import { Boxes, CheckCircle2, ClipboardList, PackagePlus, Plus } from "lucide-react";
 import { SectionCard } from "@/components/SectionCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { fmtDay } from "@/lib/borrow";
-import { draftFromInventory, draftFromRequest } from "@/lib/ppmp";
+import { draftFromInventory, draftFromItemRequests, draftFromRequest } from "@/lib/ppmp";
 
 /** What the PPMP is connected to: defective units in the inventory and service requests that cannot be finished without buying something. */
-export function PpmpSuggestions({ inventory, requests, locked, readOnly = false, loading, onAdd }) {
+export function PpmpSuggestions({ inventory, requests, itemRequests = [], locked, readOnly = false, loading, onAdd }) {
   return (
     <div className="mt-5 grid gap-5 xl:grid-cols-2">
+      <div className="xl:col-span-2">
+        <SectionCard flush title="From item requests" description="New items that departments asked for and IT approved, grouped by type, not yet in this plan."
+          action={<span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">{itemRequests.reduce((n, g) => n + g.units, 0)} units</span>}>
+          {itemRequests.length === 0 ? <EmptyState icon={loading ? PackagePlus : CheckCircle2} title={loading ? "Loading…" : "No approved requests waiting"} description={loading ? undefined : "When IT approves a department's item request, it shows up here to be planned."} className="py-12" /> : (
+            <ul className="divide-y divide-slate-100">
+              {itemRequests.map((g) => (
+                <li key={g.category === "Other" ? `o${g.requests[0].id}` : g.category} className="flex items-start justify-between gap-3 px-5 py-3.5">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900">{g.name} <span className="font-normal text-slate-500">· {g.units} unit{g.units === 1 ? "" : "s"} · {g.requests.length} request{g.requests.length === 1 ? "" : "s"}</span></div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">{g.departments.map(([d, n]) => <span key={d} className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">{d} · {n}</span>)}</div>
+                    <p className="mt-1 line-clamp-1 text-xs text-slate-500">{g.requests.map((r) => r.reason).join(" | ")}</p>
+                  </div>
+                  <Button size="sm" variant="outline" disabled={locked} onClick={() => onAdd(draftFromItemRequests(g))} className="shrink-0 gap-1.5 rounded-lg"><Plus size={13} /> Add to PPMP</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+      </div>
       <SectionCard flush title="From the inventory" description="Defective or under-repair units not yet in this plan, grouped by type."
         action={<span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">{inventory.reduce((n, g) => n + g.units.length, 0)} units</span>}>
         {inventory.length === 0 ? <EmptyState icon={loading ? Boxes : CheckCircle2} title={loading ? "Loading…" : "Nothing to replace"} description={loading ? undefined : "No defective or under-repair units are waiting to be planned."} className="py-12" /> : (

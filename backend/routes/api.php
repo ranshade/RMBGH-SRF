@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\BorrowController;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\PpmpController;
+use App\Http\Controllers\Api\ItemRequestController;
+use App\Http\Controllers\Api\SystemRequestController;
 use App\Http\Controllers\Api\PageSettingsController;
 use App\Http\Controllers\Api\PermissionController;
 use App\Http\Middleware\EnsureItAdmin;
@@ -34,6 +36,21 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
     Route::post('/reports/{serviceRequest:ticket_number}/messages',[ServiceRequestController::class,'addMessage'])->middleware('throttle:60,1');
     Route::post('/reports/{serviceRequest:ticket_number}/resolve',[ServiceRequestController::class,'resolve']);
 
+    // Requests for new items (any signed-in user); the IT side reviews them under /admin/item-requests.
+    Route::get('/item-requests/options',[ItemRequestController::class,'options']);
+    Route::get('/item-requests',[ItemRequestController::class,'mine']);
+    Route::post('/item-requests',[ItemRequestController::class,'store'])->middleware('throttle:20,1');
+    Route::post('/item-requests/{itemRequest}/cancel',[ItemRequestController::class,'cancel']);
+
+    // System Request Management (BRD form).
+    Route::get('/system-requests',[SystemRequestController::class,'index']);
+    Route::post('/system-requests',[SystemRequestController::class,'store'])->middleware('throttle:20,1');
+    Route::put('/system-requests/{systemRequest}',[SystemRequestController::class,'update']);
+
+    Route::post('/system-requests/{systemRequest}/files',[SystemRequestController::class,'storeFile'])->middleware('throttle:60,1');
+    Route::get('/system-requests/{systemRequest}/files/{file}',[SystemRequestController::class,'file']);
+    Route::delete('/system-requests/{systemRequest}/files/{file}',[SystemRequestController::class,'destroyFile']);
+
     // Equipment borrowing (separate from service requests).
     Route::get('/borrow/items',[BorrowController::class,'items']);
     Route::get('/borrow/requests',[BorrowController::class,'mine']);
@@ -46,6 +63,7 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
         Route::patch('/reports/{serviceRequest:ticket_number}',[ServiceRequestController::class,'update']);
         Route::post('/reports/{serviceRequest:ticket_number}/proofs',[ServiceRequestController::class,'storeProof'])->middleware('throttle:30,1');
         Route::delete('/reports/{serviceRequest:ticket_number}/proofs/{proof}',[ServiceRequestController::class,'destroyProof']);
+        Route::patch('/system-requests/{systemRequest}',[SystemRequestController::class,'review']);
         Route::get('/staff',[ServiceRequestController::class,'staff']);
         Route::get('/borrow/requests',[BorrowController::class,'index']);
         Route::patch('/borrow/requests/{borrowRequest:reference}',[BorrowController::class,'transition']);
@@ -96,6 +114,12 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
             Route::post('/inventory/pm/bulk',[InventoryController::class,'bulkLogPm'])->middleware('throttle:20,1');
             Route::delete('/inventory/pm/{inventoryPmLog}',[InventoryController::class,'destroyPmLog']);
             Route::post('/inventory/{inventoryAsset}/pm',[InventoryController::class,'logPm'])->middleware('throttle:60,1');
+        });
+        Route::middleware($mod('view', 'Item Requests', $PP))->group(function(){ // the PPMP also reads the approved requests
+            Route::get('/item-requests',[ItemRequestController::class,'index']);
+        });
+        Route::middleware($mod('edit', 'Item Requests'))->group(function(){
+            Route::patch('/item-requests/{itemRequest}',[ItemRequestController::class,'review']);
         });
         Route::middleware($mod('view', $PP))->group(function(){
             Route::get('/ppmp/plans',[PpmpController::class,'plans']);

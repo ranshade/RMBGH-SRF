@@ -4,6 +4,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\BorrowItem;
 use App\Models\BorrowRequest;
+use App\Models\BorrowRequestEvent;
 use App\Models\PortalNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ class BorrowController extends Controller {
     }
 
     public function mine(Request $request) {
-        $rows = BorrowRequest::with(['item','handler'])->where('borrower_id', $request->user()->id)->latest('id')->get();
+        $rows = BorrowRequest::with(['item','handler','events'])->where('borrower_id', $request->user()->id)->latest('id')->get();
         return response()->json(['data' => $rows->map(fn($b) => $this->shape($b))->values()]);
     }
 
@@ -51,7 +52,7 @@ class BorrowController extends Controller {
                 'date_needed' => $data['date_needed'], 'expected_return_date' => $data['expected_return_date'], 'status' => 'Pending',
             ]);
         });
-        $borrow->load(['item', 'handler']);
+        $borrow->load(['item', 'handler', 'events']);
         ActivityLog::record($user, 'Requested to borrow '.$borrow->item->name, $borrow->reference);
         PortalNotification::toItStaff($borrow, 'borrow_new', 'New borrow request', "{$user->name}: {$borrow->item->name} × {$borrow->quantity}", $user->id);
         return response()->json(['data' => $this->shape($borrow)], 201);
@@ -63,7 +64,8 @@ class BorrowController extends Controller {
         abort_unless($borrowRequest->borrower_id === $user->id, 403, 'You can only cancel your own borrow requests.');
         abort_unless(in_array($borrowRequest->status, ['Pending', 'Approved'], true), 422, "A {$borrowRequest->status} request can no longer be cancelled.");
         $borrowRequest->update(['status' => 'Cancelled']);
-        $borrowRequest->load(['item', 'handler']);
+        $borrowRequest->events()->create(['status' => 'Cancelled', 'actor_id' => $user->id, 'actor_name' => $user->name]);
+        $borrowRequest->load(['item', 'handler', 'events']);
         ActivityLog::record($user, 'Cancelled borrow request', $borrowRequest->reference);
         PortalNotification::toItStaff($borrowRequest, 'borrow_status', 'Borrow request cancelled', "{$user->name} cancelled {$borrowRequest->item->name} × {$borrowRequest->quantity}.", $user->id);
         return response()->json(['data' => $this->shape($borrowRequest)]);
@@ -72,7 +74,7 @@ class BorrowController extends Controller {
     /* ------------------------------------------------------------------ IT staff: requests */
 
     public function index(Request $request) {
-        $query = BorrowRequest::with(['item', 'handler']);
+        $query = BorrowRequest::with(['item', 'handler', 'events']);
         if ($request->filled('status')) $query->where('status', $request->input('status'));
         if ($request->filled('search')) {
             $s = '%'.addcslashes($request->string('search')->toString(), '%_\\').'%';
@@ -101,10 +103,13 @@ class BorrowController extends Controller {
             $stamps = ['Approved' => 'approved_at', 'Borrowed' => 'borrowed_at', 'Returned' => 'returned_at'];
             $update = ['status' => $target, 'handled_by' => $staff->id];
             if (isset($stamps[$target])) $update[$stamps[$target]] = now();
-            if (array_key_exists('remarks', $data) && $data['remarks'] !== null && trim($data['remarks']) !== '') $update['remarks'] = trim($data['remarks']);
+            $note = trim((string)($data['remarks'] ?? ''));
+            if ($note !== '') $update['remarks'] = $note;
             $borrowRequest->update($update);
+            // Every step keeps who did it and what they wrote, so the borrower sees the whole story.
+            $borrowRequest->events()->create(['status' => $target, 'actor_id' => $staff->id, 'actor_name' => $staff->name, 'remarks' => $note !== '' ? $note : null]);
         });
-        $borrowRequest->load(['item', 'handler']);
+        $borrowRequest->load(['item', 'handler', 'events']);
         $labels = ['Approved' => 'Approved borrow request', 'Rejected' => 'Rejected borrow request', 'Borrowed' => 'Released borrowed item', 'Returned' => 'Received returned item'];
         ActivityLog::record($staff, $labels[$target], $borrowRequest->reference);
         $messages = [
@@ -114,7 +119,9 @@ class BorrowController extends Controller {
             'Returned' => ['Item returned', 'Thanks! %s was marked as returned.'],
         ];
         $what = "{$borrowRequest->item->name} × {$borrowRequest->quantity}";
-        PortalNotification::toUser($borrowRequest->borrower_id, $borrowRequest, 'borrow_status', $messages[$target][0], sprintf($messages[$target][1], $what).($target === 'Rejected' && $borrowRequest->remarks ? ' Reason: '.$borrowRequest->remarks : ''));
+        $types = ['Approved' => 'borrow_approved', 'Rejected' => 'borrow_rejected', 'Borrowed' => 'borrow_released', 'Returned' => 'borrow_returned'];
+        $note = trim((string)($data['remarks'] ?? '')); // what the approver wrote for THIS step, shown to the borrower as remarks
+        PortalNotification::toUser($borrowRequest->borrower_id, $borrowRequest, $types[$target], $messages[$target][0], sprintf($messages[$target][1], $what), $note !== '' ? $note : null);
         return response()->json(['data' => $this->shape($borrowRequest)]);
     }
 
@@ -177,6 +184,7 @@ class BorrowController extends Controller {
             'quantity' => $b->quantity, 'purpose' => $b->purpose, 'borrower' => $b->borrower_name, 'department' => $b->department,
             'date_needed' => $b->date_needed->toDateString(), 'expected_return_date' => $b->expected_return_date->toDateString(),
             'remarks' => $b->remarks, 'handled_by' => $b->handler?->name,
+            'events' => $b->relationLoaded('events') ? $b->events->map(fn($e) => ['status' => $e->status, 'by' => $e->actor_name, 'remarks' => $e->remarks, 'at' => $e->created_at?->toIso8601String()])->values() : [],
             'approved_at' => $b->approved_at?->toIso8601String(), 'borrowed_at' => $b->borrowed_at?->toIso8601String(), 'returned_at' => $b->returned_at?->toIso8601String(),
             'created_at' => $b->created_at?->toIso8601String(),
         ];

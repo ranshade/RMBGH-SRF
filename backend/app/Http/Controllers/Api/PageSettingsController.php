@@ -11,16 +11,22 @@ use Illuminate\Validation\Rule;
 
 /** Page activation / deactivation. */
 class PageSettingsController extends Controller {
+    /** live, development (shows "Page Under Development") or hidden (not in the menu, cannot be opened). */
+    private function stateOf(?PageSetting $s): string { return !$s ? 'live' : ($s->hidden ? 'hidden' : ($s->enabled ? 'live' : 'development')); }
+
     private function row(string $page, ?PageSetting $s): array {
         $meta = PortalPages::LIST[$page];
-        return ['key'=>$page,'audience'=>$meta['audience'],'description'=>$meta['description'],'enabled'=>$s ? $s->enabled : true,
-            'updated_by'=>$s && !$s->enabled ? $s->updated_by : null,'updated_at'=>$s && !$s->enabled ? $s->updated_at?->toIso8601String() : null];
+        $state = $this->stateOf($s);
+        return ['key'=>$page,'audience'=>$meta['audience'],'description'=>$meta['description'],'hideable'=>PortalPages::hideable($page),'state'=>$state,'enabled'=>$state === 'live',
+            'updated_by'=>$state !== 'live' ? $s->updated_by : null,'updated_at'=>$state !== 'live' ? $s->updated_at?->toIso8601String() : null];
     }
 
-    /** Any signed-in user: which pages are currently turned off. */
+    /** Any signed-in user: which pages are under development, which are hidden, and their own module permissions. */
     public function disabled(Request $request) {
+        $settings = PageSetting::whereIn('page', PortalPages::keys())->get();
         return response()->json([
-            'data' => PageSetting::where('enabled', false)->whereIn('page', PortalPages::keys())->pluck('page')->values(),
+            'data' => $settings->filter(fn($s) => $this->stateOf($s) === 'development')->pluck('page')->values(),
+            'hidden' => $settings->filter(fn($s) => $this->stateOf($s) === 'hidden')->pluck('page')->values(),
             'permissions' => ModulePermission::mapFor($request->user()), // so a change in Settings shows up without signing in again
         ]);
     }
@@ -32,15 +38,21 @@ class PageSettingsController extends Controller {
     }
 
     public function update(Request $request) {
-        $data = $request->validate(['page' => ['required', Rule::in(PortalPages::keys())], 'enabled' => ['required', 'boolean']]);
-        $setting = PageSetting::updateOrCreate(['page' => $data['page']], ['enabled' => $data['enabled'], 'updated_by' => $request->user()->name]);
-        ActivityLog::record($request->user(), $data['enabled'] ? 'Turned a page on' : 'Turned a page off (under development)', $data['page']);
+        $data = $request->validate([
+            'page' => ['required', Rule::in(PortalPages::keys())],
+            'state' => ['required_without:enabled', Rule::in(['live', 'development', 'hidden'])],
+            'enabled' => ['required_without:state', 'boolean'], // older clients: on = live, off = under development
+        ]);
+        $state = $data['state'] ?? ($data['enabled'] ? 'live' : 'development');
+        abort_if($state === 'hidden' && !PortalPages::hideable($data['page']), 422, 'The '.$data['page'].' page cannot be hidden.');
+        $setting = PageSetting::updateOrCreate(['page' => $data['page']], ['enabled' => $state !== 'development', 'hidden' => $state === 'hidden', 'updated_by' => $request->user()->name]);
+        ActivityLog::record($request->user(), ['live' => 'Made a page live', 'development' => 'Set a page to under development', 'hidden' => 'Hid a page'][$state], $data['page']);
         return response()->json(['data' => $this->row($data['page'], $setting)]);
     }
 
     public function enableAll(Request $request) {
-        $count = PageSetting::where('enabled', false)->update(['enabled' => true, 'updated_by' => $request->user()->name]);
-        if ($count) ActivityLog::record($request->user(), 'Turned every page back on', $count.' page(s)');
+        $count = PageSetting::where(fn($q) => $q->where('enabled', false)->orWhere('hidden', true))->update(['enabled' => true, 'hidden' => false, 'updated_by' => $request->user()->name]);
+        if ($count) ActivityLog::record($request->user(), 'Made every page live', $count.' page(s)');
         return $this->index();
     }
 }

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import {
-  ArrowLeftRight, Bell, BellOff, Boxes, CalendarCheck, CheckCheck, ChevronDown, CircleCheck, ClipboardCheck, ClipboardList, ChartNoAxesCombined, EllipsisVertical, FilePlus2, Gauge,
-  Headset, History, KeyRound, LogOut, MessageSquare, Package, PackageSearch, PanelLeft, Plus, ReceiptText, RefreshCw, Settings, TriangleAlert, UserRound, Users, Volume2, VolumeOff,
+import { FileText,
+  ArrowLeftRight, Bell, BellOff, Boxes, CalendarCheck, CheckCheck, ChevronDown, CircleCheck, CircleX, ClipboardCheck, ClipboardList, ChartNoAxesCombined, EllipsisVertical, FilePlus2, Gauge,
+  Headset, History, KeyRound, LogOut, MessageSquare, Package, PackageCheck, PackagePlus, PackageSearch, PanelLeft, Plus, ReceiptText, RefreshCw, Settings, Truck, TriangleAlert, Undo2, UserRound, Users, Volume2, VolumeOff,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -22,6 +22,8 @@ const adminNavigation = [
   { label: "Borrow Inventory", icon: Boxes },
   { label: "IT Inventory", icon: Package, section: "IT Department", children: [{ label: "Asset Management", icon: Boxes }, { label: "Preventive Maintenance", icon: CalendarCheck }] },
   { label: "PPMP", icon: ReceiptText },
+  { label: "Item Requests", icon: PackageCheck },
+  { label: "System Requests", icon: FileText },
   { label: "Settings", icon: Settings, section: "System" },
   { label: "Activity Logs", icon: History },
 ];
@@ -29,6 +31,8 @@ const userNavigation = [
   { label: "Dashboard", icon: Gauge },
   { label: "New Request", icon: Plus },
   { label: "Request History", icon: ClipboardList },
+  { label: "Request Items", icon: PackagePlus },
+  { label: "System Requests", icon: FileText },
   { label: "Borrow Equipment", icon: PackageSearch, section: "Equipment borrowing" },
   { label: "My Borrows", icon: ArrowLeftRight },
 ];
@@ -38,8 +42,10 @@ const statusStyle = (status) => ({
   "Waiting for user": "bg-violet-50 text-violet-700 ring-violet-200",
   "Unable to complete": "bg-rose-50 text-rose-700 ring-rose-200",
   Resolved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  Pending: "bg-amber-50 text-amber-700 ring-amber-200", Approved: "bg-emerald-50 text-emerald-700 ring-emerald-200", Rejected: "bg-rose-50 text-rose-700 ring-rose-200",
+  Borrowed: "bg-sky-50 text-sky-700 ring-sky-200", Returned: "bg-indigo-50 text-indigo-700 ring-indigo-200", Cancelled: "bg-neutral-100 text-neutral-600 ring-neutral-200",
 }[status] || "bg-neutral-100 text-neutral-600 ring-neutral-200");
-const typeIcon = { new_request: FilePlus2, message: MessageSquare, status: RefreshCw, resolved: CircleCheck, borrow_new: Package, borrow_status: ArrowLeftRight };
+const typeIcon = { new_request: FilePlus2, message: MessageSquare, status: RefreshCw, resolved: CircleCheck, borrow_new: Package, borrow_status: ArrowLeftRight, borrow_approved: CircleCheck, borrow_rejected: CircleX, borrow_released: Truck, borrow_returned: Undo2 };
 
 function NavItem({ item, active, onClick }) {
   const Icon = item.icon;
@@ -72,6 +78,7 @@ function NotificationItem({ n, onClick }) {
         </span>
         <span className="mt-0.5 line-clamp-1 text-xs font-medium text-neutral-600">{n.subject}</span>
         {n.message && <span className="mt-0.5 line-clamp-2 text-xs text-neutral-500">{n.message}</span>}
+        {n.remarks && <span className="mt-1.5 block rounded-md border-l-2 border-sky-300 bg-sky-50/70 px-2 py-1 text-xs text-sky-900"><b className="font-semibold">Remarks:</b> <span className="line-clamp-3">{n.remarks}</span></span>}
         <span className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-neutral-400">
           <span>{n.ticket_number} · {timeAgo(n.created_at)}</span>
           {n.status && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${statusStyle(n.status)}`}>{n.status}</span>}
@@ -81,7 +88,22 @@ function NotificationItem({ n, onClick }) {
   );
 }
 
-export function Shell({ user, activePage, unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, actingAs = "", onActingAs, onChangePassword, onLogout, onNavigate, children }) {
+/** Hide pages the Super Admin turned off for everyone else. A section heading moves to the next item that is still there. */
+function hideNav(items, hidden) {
+  const out = [];
+  let carry = null;
+  for (const raw of items) {
+    let item = raw.children ? { ...raw, children: raw.children.filter((c) => !hidden.has(c.label)) } : raw;
+    const gone = item.children ? item.children.length === 0 : hidden.has(item.label);
+    if (raw.section) carry = raw.section;
+    if (gone) continue;
+    if (carry) { item = { ...item, section: item.section || carry }; carry = null; }
+    out.push(item);
+  }
+  return out;
+}
+
+export function Shell({ user, activePage, hiddenPages = [], unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, actingAs = "", onActingAs, onChangePassword, onLogout, onNavigate, children }) {
   const admin = isAdmin(user);
   const [open, setOpen] = useState(typeof window !== "undefined" && window.innerWidth >= 1024);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -90,10 +112,13 @@ export function Shell({ user, activePage, unreadCount = 0, notifications = [], o
   const perms = user?.permissions || {};
   const moduleNav = admin && !isSuperAdmin(user)
     ? adminNavigation.map((item) => (item.children ? { ...item, children: item.children.filter((c) => perms[c.label]) } : item))
-        .filter((item) => (item.children ? item.children.length > 0 : item.label === "PPMP" && perms.PPMP))
+        .filter((item) => (item.children ? item.children.length > 0 : (item.label === "PPMP" && perms.PPMP) || (item.label === "Item Requests" && perms["Item Requests"])))
         .map((item, i) => (i === 0 ? { ...item, section: "IT Department" } : item))
     : [];
-  const nav = [...baseNav, ...moduleNav];
+  // Staff accounts can ask for new items for their own department too.
+  const requestNav = admin && !isSuperAdmin(user) ? userNavigation.filter((item) => ["Request Items", "System Requests"].includes(item.label)).map((item, i) => (i === 0 ? { ...item, section: "Requests" } : item)) : [];
+  const merged = [...baseNav, ...requestNav, ...moduleNav];
+  const nav = isSuperAdmin(user) || !hiddenPages.length ? merged : hideNav(merged, new Set(hiddenPages)); // the Super Admin always sees every page
 
   return <div className="min-h-screen bg-white text-neutral-900">
     <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-neutral-200 bg-neutral-50 transition-transform duration-200 ${open ? "translate-x-0" : "-translate-x-full"}`}>

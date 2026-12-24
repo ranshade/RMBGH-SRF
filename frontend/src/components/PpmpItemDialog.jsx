@@ -45,7 +45,7 @@ export function PpmpItemDialog({ plan, item, locked, readOnly = false, onClose, 
       await onSave({
         expense_class: v.expense_class, category: v.category.trim() || null, item_name: v.item_name.trim(), specification: v.specification.trim() || null, unit: v.unit.trim() || "piece",
         unit_cost: Number(v.unit_cost), monthly_qty: qty, mode: v.mode, justification: v.justification.trim() || null, source: item?.source || "manual",
-        inventory_asset_ids: item?.inventory_asset_ids || [], ticket_numbers: item?.ticket_numbers || [], procurement_status: v.procurement_status, remarks: v.remarks.trim() || null,
+        inventory_asset_ids: item?.inventory_asset_ids || [], ticket_numbers: item?.ticket_numbers || [], item_request_ids: item?.item_request_ids || [], procurement_status: v.procurement_status, remarks: v.remarks.trim() || null,
       });
       onClose();
     } catch (err) { setError(err.message); setBusy(false); }
@@ -63,7 +63,7 @@ export function PpmpItemDialog({ plan, item, locked, readOnly = false, onClose, 
           <DialogBody>
             {item?.source && item.source !== "manual" && (
               <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900">
-                {item.source === "inventory" ? <>Linked to <b>{(item.inventory_asset_ids || []).length}</b> inventory unit{(item.inventory_asset_ids || []).length === 1 ? "" : "s"} that this purchase replaces.</> : <>Linked to service request <b>{(item.ticket_numbers || []).join(", ")}</b>.</>}
+                {item.source === "inventory" ? <>Linked to <b>{(item.inventory_asset_ids || []).length}</b> inventory unit{(item.inventory_asset_ids || []).length === 1 ? "" : "s"} that this purchase replaces.</> : item.source === "item_request" ? <>Covers <b>{(item.item_request_ids || []).length}</b> approved item request{(item.item_request_ids || []).length === 1 ? "" : "s"} from departments.</> : <>Linked to service request <b>{(item.ticket_numbers || []).join(", ")}</b>.</>}
                 {" "}Fill in the cost and the months you plan to buy it.
               </div>
             )}

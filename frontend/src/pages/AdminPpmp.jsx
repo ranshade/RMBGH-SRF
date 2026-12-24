@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { BadgeCheck, CalendarRange, CircleDollarSign, Download, FileText, Lightbulb, Package, Pencil, Plus, ReceiptText, RotateCcw, Search, Send, Trash2, Undo2, Wrench, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLoad } from "@/lib/borrow";
-import { EXPENSE_CLASSES, ITEM_STYLE, MONTHS, PLAN_STYLE, PROCUREMENT_STATUSES, SOURCE_LABEL, budget, budgetByClass, budgetByQuarter, downloadPpmp, inventorySuggestions, lineTotal, peso, requestSuggestions, totalQty } from "@/lib/ppmp";
+import { EXPENSE_CLASSES, ITEM_STYLE, MONTHS, PLAN_STYLE, PROCUREMENT_STATUSES, SOURCE_LABEL, budget, budgetByClass, budgetByQuarter, downloadPpmp, inventorySuggestions, itemRequestSuggestions, lineTotal, peso, requestSuggestions, totalQty } from "@/lib/ppmp";
 import { PageHeader } from "@/components/PageHeader";
 import { SectionCard } from "@/components/SectionCard";
 import { StatCard, StatGrid } from "@/components/StatCard";
@@ -54,19 +54,20 @@ function PpmpWorkspace({ canEdit, plan, plans, notify, reloadPlans, onSelectPlan
   const [search, setSearch] = useState("");
   const [cls, setCls] = useState("");
   const [status, setStatus] = useState("");
-  const [src, setSrc] = useState({ assets: [], reports: [], loading: true });
+  const [src, setSrc] = useState({ assets: [], reports: [], itemRequests: [], loading: true });
   const locked = plan.status === "Approved";
   const readOnly = !canEdit;
 
   const loadSources = useCallback(async () => {
-    try { const [a, r] = await Promise.all([api("/admin/inventory"), api("/admin/reports")]); setSrc({ assets: a.data || [], reports: r.data || [], loading: false }); }
+    try { const [a, r, ir] = await Promise.all([api("/admin/inventory"), api("/admin/reports"), api("/admin/item-requests").catch(() => ({ data: [] }))]); setSrc({ assets: a.data || [], reports: r.data || [], itemRequests: ir.data || [], loading: false }); }
     catch { setSrc((s) => ({ ...s, loading: false })); }
   }, []);
   useEffect(() => { loadSources(); }, [loadSources]);
 
   const inventory = useMemo(() => inventorySuggestions(src.assets, items), [src.assets, items]);
   const requests = useMemo(() => requestSuggestions(src.reports, items), [src.reports, items]);
-  const suggestionCount = inventory.length + requests.length;
+  const itemGroups = useMemo(() => itemRequestSuggestions(src.itemRequests, items), [src.itemRequests, items]);
+  const suggestionCount = inventory.length + requests.length + itemGroups.length;
   const byClass = useMemo(() => budgetByClass(items), [items]);
   const quarters = useMemo(() => budgetByQuarter(items), [items]);
   const refresh = async () => { await Promise.all([reloadPlans(true), reloadItems(true), loadSources()]); };
@@ -125,7 +126,7 @@ function PpmpWorkspace({ canEdit, plan, plans, notify, reloadPlans, onSelectPlan
 
       <div className="mt-5 flex flex-wrap gap-2">{tabBtn("items", `Items (${items.length})`)}{tabBtn("suggestions", "Suggestions", suggestionCount)}</div>
 
-      {tab === "suggestions" ? <PpmpSuggestions inventory={inventory} requests={requests} locked={locked || readOnly} readOnly={readOnly} loading={src.loading} onAdd={(draft) => setDialog({ type: "item", item: draft })} /> : (
+      {tab === "suggestions" ? <PpmpSuggestions inventory={inventory} requests={requests} itemRequests={itemGroups} locked={locked || readOnly} readOnly={readOnly} loading={src.loading} onAdd={(draft) => setDialog({ type: "item", item: draft })} /> : (
         <SectionCard flush className="mt-5" title="PPMP items" description="Click an item to edit it. Change the progress right in the table as the purchase moves along.">
           <div className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
             <label className="relative min-w-0"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search PPMP items" placeholder="Search items, justification, ticket…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14} /></button>}</label>
@@ -143,7 +144,7 @@ function PpmpWorkspace({ canEdit, plan, plans, notify, reloadPlans, onSelectPlan
                   {shown.map((i) => { const months = i.monthly_qty.map((n, m) => [MONTHS[m], n]).filter(([, n]) => n > 0); return (
                     <tr key={i.id} onClick={() => setDialog({ type: "item", item: i })} className={`cursor-pointer border-b border-neutral-100 hover:bg-sky-50/40 ${i.procurement_status === "Cancelled" ? "opacity-60" : ""}`}>
                       <td className="max-w-[22rem] px-4 py-3"><div className="font-semibold text-slate-900">{i.item_name}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">{i.source !== "manual" && <span className="rounded bg-sky-50 px-1.5 py-0.5 font-medium text-sky-700">{SOURCE_LABEL[i.source]}{i.source === "service_request" && i.ticket_numbers?.[0] ? ` · ${i.ticket_numbers[0]}` : ""}{i.source === "inventory" ? ` · ${i.inventory_asset_ids.length} unit${i.inventory_asset_ids.length === 1 ? "" : "s"}` : ""}</span>}{i.unit_cost === 0 && <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">No cost yet</span>}{i.category && <span className="truncate">{i.category}</span>}</div></td>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">{i.source !== "manual" && <span className="rounded bg-sky-50 px-1.5 py-0.5 font-medium text-sky-700">{SOURCE_LABEL[i.source]}{i.source === "service_request" && i.ticket_numbers?.[0] ? ` · ${i.ticket_numbers[0]}` : ""}{i.source === "inventory" ? ` · ${i.inventory_asset_ids.length} unit${i.inventory_asset_ids.length === 1 ? "" : "s"}` : ""}{i.source === "item_request" ? ` · ${(i.item_request_ids || []).length} request${(i.item_request_ids || []).length === 1 ? "" : "s"}` : ""}</span>}{i.unit_cost === 0 && <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">No cost yet</span>}{i.category && <span className="truncate">{i.category}</span>}</div></td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-600">{i.expense_class}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{peso(i.unit_cost)}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{totalQty(i.monthly_qty)} <span className="text-xs text-slate-400">{i.unit}</span></td>

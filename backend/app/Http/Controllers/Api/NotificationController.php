@@ -11,7 +11,7 @@ class NotificationController extends Controller {
         $items = PortalNotification::with(['serviceRequest:id,ticket_number,title,status','borrowRequest:id,reference,status,quantity,borrow_item_id','borrowRequest.item:id,name'])
             ->where('user_id', $userId)->latest('id')->limit(30)->get()
             ->map(function($n) {
-                $base = ['id'=>$n->id,'type'=>$n->type,'title'=>$n->title,'message'=>$n->body,'read'=>$n->read_at !== null,'created_at'=>$n->created_at?->toIso8601String()];
+                $base = ['id'=>$n->id,'type'=>$n->type,'title'=>$n->title,'message'=>$n->body,'remarks'=>$n->remarks,'read'=>$n->read_at !== null,'created_at'=>$n->created_at?->toIso8601String()];
                 if ($n->serviceRequest) return $base + ['kind'=>'request','ticket_number'=>$n->serviceRequest->ticket_number,'subject'=>$n->serviceRequest->title,'status'=>$n->serviceRequest->status];
                 if ($n->borrowRequest) return $base + ['kind'=>'borrow','ticket_number'=>$n->borrowRequest->reference,'subject'=>($n->borrowRequest->item?->name ?? 'Equipment').' × '.$n->borrowRequest->quantity,'status'=>$n->borrowRequest->status];
                 return null;

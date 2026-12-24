@@ -12,7 +12,7 @@ export const ITEM_STYLE = {
   Planned: "border-slate-200 bg-slate-100 text-slate-700", "For procurement": "border-sky-200 bg-sky-50 text-sky-700",
   Ordered: "border-indigo-200 bg-indigo-50 text-indigo-700", Delivered: "border-emerald-200 bg-emerald-50 text-emerald-700", Cancelled: "border-rose-200 bg-rose-50 text-rose-600",
 };
-export const SOURCE_LABEL = { manual: "Manual", inventory: "From inventory", service_request: "From service request" };
+export const SOURCE_LABEL = { manual: "Manual", inventory: "From inventory", service_request: "From service request", item_request: "From item requests" };
 
 const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
 export const peso = (n) => money.format(Number(n) || 0);
@@ -44,6 +44,23 @@ export function requestSuggestions(reports, items) {
   const linked = new Set(items.flatMap((i) => i.ticket_numbers || []));
   return reports.filter((r) => r.status === "Unable to complete" && (r.team || "it") === "it" && !linked.has(r.ticket_number)).sort((a, b) => new Date(b.unable_at || b.created_at) - new Date(a.unable_at || a.created_at));
 }
+/** Approved item requests not yet in the PPMP, grouped by type of item (every "Other" request stands alone). */
+export function itemRequestSuggestions(requests, items) {
+  const linked = new Set(items.flatMap((i) => i.item_request_ids || []));
+  const groups = new Map();
+  for (const r of requests) {
+    if (r.status !== "Approved" || linked.has(r.id)) continue;
+    const key = r.category === "Other" ? `other:${r.id}` : r.category;
+    groups.set(key, [...(groups.get(key) || []), r]);
+  }
+  const qty = (r) => r.approved_quantity || r.quantity;
+  return [...groups.values()].map((list) => {
+    const names = [...new Set(list.map((r) => r.item_name.trim()))];
+    const byDept = new Map();
+    for (const r of list) byDept.set(r.department, (byDept.get(r.department) || 0) + qty(r));
+    return { category: list[0].category, name: names.length === 1 ? names[0] : list[0].category, requests: list, units: list.reduce((n, r) => n + qty(r), 0), departments: [...byDept] };
+  }).sort((a, b) => b.units - a.units || a.name.localeCompare(b.name));
+}
 const inJanuary = (n) => [n, ...Array(11).fill(0)];
 export function draftFromInventory(group) {
   const n = group.units.length;
@@ -52,6 +69,14 @@ export function draftFromInventory(group) {
     expense_class: "Capital Outlay", category: group.category, item_name: `${group.category} (replacement)`, specification: "", unit: "unit", unit_cost: 0, monthly_qty: inJanuary(n), mode: "Small Value Procurement",
     justification: `Replace ${n} defective / under-repair ${group.category} unit${n === 1 ? "" : "s"}${tags.length ? `: ${tags.slice(0, 8).join(", ")}${tags.length > 8 ? "…" : ""}` : ""}.`,
     source: "inventory", inventory_asset_ids: group.units.map((u) => u.id), ticket_numbers: [], procurement_status: "Planned", remarks: "",
+  };
+}
+export function draftFromItemRequests(g) {
+  const who = g.departments.map(([d, n]) => `${d} ${n}`).join(", ");
+  return {
+    expense_class: "Capital Outlay", category: g.category === "Other" ? "" : g.category, item_name: g.name.slice(0, 160), specification: g.requests.map((r) => r.specification).filter(Boolean).join(" / ").slice(0, 2000), unit: "unit", unit_cost: 0,
+    monthly_qty: inJanuary(g.units), mode: "Small Value Procurement", justification: `Requested by the departments: ${who} (${g.requests.map((r) => r.reference).join(", ")}).`.slice(0, 1000),
+    source: "item_request", inventory_asset_ids: [], ticket_numbers: [], item_request_ids: g.requests.map((r) => r.id), procurement_status: "Planned", remarks: "",
   };
 }
 export function draftFromRequest(r) {
