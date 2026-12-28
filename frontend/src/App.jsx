@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { api, getToken, saveToken } from "@/lib/api";
-import { downloadExcel, isAdmin, isItTeam, isSuperAdmin } from "@/lib/format";
+import { TEAMS, downloadExcel, isAdmin, isItTeam, isSuperAdmin } from "@/lib/format";
 import { backgroundInterval } from "@/lib/ticker";
 import { tabAlert } from "@/lib/tabAlert";
 import { getActingEmployee, saveActingEmployee } from "@/lib/itEmployees";
@@ -13,6 +13,7 @@ import { ReportModal } from "@/components/ReportModal";
 import { Login } from "@/pages/Login";
 import { MyReports } from "@/pages/MyReports";
 import { AdminReports } from "@/pages/AdminReports";
+import { FilterSelect } from "@/components/FilterSelect";
 import { PortalDashboard } from "@/pages/PortalDashboard";
 import { AdminUsers } from "@/pages/AdminUsers";
 import { AdminAnalytics } from "@/pages/AdminAnalytics";
@@ -284,17 +285,21 @@ export default function App() {
     await markRead({ all: true }); loadNotifications();
   }
 
+  // Super Admin oversees every service team and can narrow the request pages to one. Staff are already limited to their own.
+  const [teamView, setTeamView] = useState("all");
+  const viewTeam = isSuperAdmin(user) ? teamView : user?.team || "it";
+  const teamReports = useMemo(() => (isAdmin(user) && viewTeam !== "all" ? reports.filter((r) => (r.team || "it") === viewTeam) : reports), [reports, viewTeam, user]);
   const filtered = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
     const dateRangeValid = !(filters.from && filters.to && filters.from > filters.to); // an inverted range is ignored (the page shows an error)
-    return reports.filter((r) => {
+    return teamReports.filter((r) => {
       const day = (r.created_at || "").slice(0, 10);
       return (!q || `${r.ticket_number} ${r.title} ${r.reporter} ${r.department}`.toLowerCase().includes(q))
         && (!filters.status || r.status === filters.status)
         && (!filters.severity || r.severity === filters.severity)
         && (!dateRangeValid || ((!filters.from || day >= filters.from) && (!filters.to || day <= filters.to)));
     });
-  }, [reports, filters]);
+  }, [teamReports, filters]);
   // Resolved requests live on their own page so the Service Requests list only shows work in progress.
   const activeRequests = useMemo(() => filtered.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete"), [filtered]);
   const resolvedRequests = useMemo(() => filtered.filter((r) => r.status === "Resolved"), [filtered]);
@@ -318,19 +323,19 @@ export default function App() {
 
   const stamp = () => new Date().toISOString().slice(0, 10);
   let content;
-  if (activePage === "Dashboard") content = <PortalDashboard user={user} reports={reports} admin={admin} onNavigate={navigate} onOpen={openReport} />;
-  else if (!admin && activePage === "Request History") content = <MyReports reports={reports} loading={loading} onOpen={openReport} />;
+  if (activePage === "Dashboard") content = <PortalDashboard user={user} viewTeam={viewTeam} reports={teamReports} admin={admin} onNavigate={navigate} onOpen={openReport} />;
+  else if ((!admin || isSuperAdmin(user)) && activePage === "Request History") content = <MyReports reports={isSuperAdmin(user) ? reports.filter((r) => r.reporter_id === user.id) : reports} loading={loading} onOpen={openReport} />;
   else if (isSuperAdmin(user) && activePage === "Users") content = <AdminUsers notify={notify} currentUser={user} />;
-  else if (admin && activePage === "Service Requests") content = <AdminReports reports={activeRequests} total={reports.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (activeRequests.length ? downloadExcel(activeRequests, `service-requests-${stamp()}.xls`, "RMBGH SERVICE REQUESTS") : notify("No requests to export.", "error"))} />;
-  else if (admin && activePage === "Resolved Requests") content = <AdminReports mode="resolved" reports={resolvedRequests} total={reports.filter((r) => r.status === "Resolved").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (resolvedRequests.length ? downloadExcel(resolvedRequests, `resolved-requests-${stamp()}.xls`, "RMBGH RESOLVED REQUESTS") : notify("No resolved requests to export.", "error"))} />;
-  else if (moduleLevel(user, "PPMP") && activePage === "PPMP") content = <AdminPpmp notify={notify} canEdit={moduleLevel(user, "PPMP") === "edit"} />;
+  else if (admin && activePage === "Service Requests") content = <AdminReports onSwitch={isSuperAdmin(user) || !hiddenPages.includes("Resolved Requests") ? () => setActivePage("Resolved Requests") : undefined} reports={activeRequests} total={teamReports.filter((r) => r.status !== "Resolved" && r.status !== "Unable to complete").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (activeRequests.length ? downloadExcel(activeRequests, `service-requests-${stamp()}.xls`, "RMBGH SERVICE REQUESTS") : notify("No requests to export.", "error"))} />;
+  else if (admin && activePage === "Resolved Requests") content = <AdminReports mode="resolved" onSwitch={() => setActivePage("Service Requests")} reports={resolvedRequests} total={teamReports.filter((r) => r.status === "Resolved").length} filters={filters} setFilters={setFilters} onOpen={openReport} canAssign={isSuperAdmin(user)} onAssign={(ticket, name) => updateReport(ticket, { assisted_by_name: name }, name ? "IT employee updated." : "Reset to automatic.")} onGenerate={() => (resolvedRequests.length ? downloadExcel(resolvedRequests, `resolved-requests-${stamp()}.xls`, "RMBGH RESOLVED REQUESTS") : notify("No resolved requests to export.", "error"))} />;
+  else if (moduleLevel(user, "PPMP") && activePage === "PPMP") content = <AdminPpmp notify={notify} onBack={moduleLevel(user, "Item Requests") ? () => setActivePage("Item Requests") : undefined} canEdit={moduleLevel(user, "PPMP") === "edit"} />;
   else if (activePage === "System Requests") content = <SystemRequests user={user} reviewer={!!moduleLevel(user, "System Requests")} canReview={moduleLevel(user, "System Requests") === "edit"} notify={notify} />;
   else if (activePage === "Request Items") content = <RequestItems notify={notify} />;
-  else if (moduleLevel(user, "Item Requests") && activePage === "Item Requests") content = <AdminItemRequests notify={notify} canEdit={moduleLevel(user, "Item Requests") === "edit"} />;
-  else if (admin && activePage === "Unable to Complete") content = <UnableRequests reports={reports} onOpen={openReport} onReopen={(ticket) => updateReport(ticket, { status: "In progress" }, "Request reopened and moved back to In progress.")} onGenerate={(rows) => (rows.length ? downloadExcel(rows, `unable-to-complete-${stamp()}.xls`, "RMBGH SERVICE REQUESTS · UNABLE TO COMPLETE") : notify("No requests to export.", "error"))} />;
-  else if (admin && activePage === "Reports & Analytics") content = <AdminAnalytics reports={reports} onGenerate={() => (reports.length ? downloadExcel(reports, `service-request-analytics-${stamp()}.xls`, "RMBGH SERVICE REQUEST ANALYTICS") : notify("No requests to export.", "error"))} />;
-  else if (!admin && activePage === "Borrow Equipment") content = <BorrowCatalog notify={notify} onSubmitted={() => setActivePage("My Borrows")} />;
-  else if (!admin && activePage === "My Borrows") content = <MyBorrows notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
+  else if (moduleLevel(user, "Item Requests") && activePage === "Item Requests") content = <AdminItemRequests notify={notify} onOpenPpmp={moduleLevel(user, "PPMP") && (isSuperAdmin(user) || !hiddenPages.includes("PPMP")) ? () => setActivePage("PPMP") : undefined} canEdit={moduleLevel(user, "Item Requests") === "edit"} />;
+  else if (admin && activePage === "Unable to Complete") content = <UnableRequests reports={teamReports} onOpen={openReport} onReopen={(ticket) => updateReport(ticket, { status: "In progress" }, "Request reopened and moved back to In progress.")} onGenerate={(rows) => (rows.length ? downloadExcel(rows, `unable-to-complete-${stamp()}.xls`, "RMBGH SERVICE REQUESTS · UNABLE TO COMPLETE") : notify("No requests to export.", "error"))} />;
+  else if (admin && activePage === "Reports & Analytics") content = <AdminAnalytics reports={teamReports} onGenerate={() => (teamReports.length ? downloadExcel(teamReports, `service-request-analytics-${stamp()}.xls`, "RMBGH SERVICE REQUEST ANALYTICS") : notify("No requests to export.", "error"))} />;
+  else if ((!admin || isSuperAdmin(user)) && activePage === "Borrow Equipment") content = <BorrowCatalog notify={notify} onOpenMine={isSuperAdmin(user) || !hiddenPages.includes("My Borrows") ? () => setActivePage("My Borrows") : undefined} onSubmitted={() => setActivePage("My Borrows")} />;
+  else if ((!admin || isSuperAdmin(user)) && activePage === "My Borrows") content = <MyBorrows notify={notify} onBack={isSuperAdmin(user) || !hiddenPages.includes("Borrow Equipment") ? () => setActivePage("Borrow Equipment") : undefined} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
   else if (admin && activePage === "Borrow Requests") content = <AdminBorrowRequests notify={notify} focusRef={borrowFocus} onFocusHandled={() => setBorrowFocus(null)} />;
   else if (admin && activePage === "Borrow Inventory") content = <AdminBorrowItems notify={notify} />;
   else if (moduleLevel(user, "Asset Management") && activePage === "Asset Management") content = <AdminInventory notify={notify} canEdit={moduleLevel(user, "Asset Management") === "edit"} canLogPm={moduleLevel(user, "Preventive Maintenance") === "edit"} />;
@@ -344,8 +349,14 @@ export default function App() {
     else content = <><PageOffBanner hidden={hiddenPages.includes(activePage)} onSettings={() => setActivePage("Settings")} />{content}</>;
   }
 
+  const teamSelect = <FilterSelect aria-label="Service team" className="h-9 w-44 text-xs" value={teamView} onValueChange={setTeamView} options={[{ value: "all", label: "All teams" }, ...Object.entries(TEAMS).map(([value, t]) => ({ value, label: t.label }))]} />;
+  const teamInHeader = isSuperAdmin(user) && activePage === "Dashboard"; // takes the place of the name picker there
+  if (isSuperAdmin(user) && ["Service Requests", "Resolved Requests", "Unable to Complete", "Reports & Analytics"].includes(activePage)) {
+    content = <><div className="flex justify-end px-4 pt-3">{teamSelect}</div>{content}</>;
+  }
+
   return <>
-    <Shell user={user} activePage={activePage} hiddenPages={hiddenPages} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} actingAs={actingAs} onActingAs={chooseActingAs} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
+    <Shell headerControl={teamInHeader ? teamSelect : undefined} user={user} activePage={activePage} hiddenPages={hiddenPages} disabledPages={disabledPages} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} actingAs={actingAs} onActingAs={chooseActingAs} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
     {passwordDialog && <ChangePasswordDialog onClose={() => setPasswordDialog(false)} onSubmit={changePassword} />}
     {newOff && <UnderDevelopmentDialog onClose={() => setNewOff(false)} />}
     {showNew && <NewReportModal user={user} onClose={() => setShowNew(false)} onSubmit={submitReport} />}

@@ -100,7 +100,7 @@ async function loadExcelJS() { const mod = await import("exceljs/dist/exceljs.mi
 /** The PPMP as a workbook: the plan (grouped by expense class, with totals and sign-off) and a sheet of where each item came from. */
 export function buildPpmpWorkbook(ExcelJS, plan, items) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "RMBGH IT Service Request Portal"; wb.created = new Date();
+  wb.creator = "RMBGH Helpdesk System"; wb.created = new Date();
   const ws = wb.addWorksheet(`PPMP FY ${plan.fiscal_year}`, { pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   const widths = [6, 34, 30, 9, 14, ...Array(12).fill(6), 9, 16, 22, 16, 28];
   ws.columns = widths.map((width) => ({ width }));

@@ -1,3 +1,5 @@
+import { RowActions } from "@/components/RowActions";
+import { Table } from "@/components/ui/table";
 import React, { useEffect, useState } from "react";
 import { CircleCheck, Clock3, PackagePlus, X } from "lucide-react";
 import { api } from "@/lib/api";
@@ -31,7 +33,7 @@ export function RequestItems({ notify }) {
   return (
     <div className="page-shell">
       <PageHeader icon={PackagePlus} title="Request Items" description="Ask for new items your department needs, for example when there are not enough PCs. The IT Department reviews it and includes it in the procurement plan."
-        action={<Button variant="primary" onClick={() => setDialog("new")} disabled={!options} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><PackagePlus size={16} /> New item request</Button>} />
+        action={<Button size="sm" variant="primary" onClick={() => setDialog("new")} disabled={!options}><PackagePlus size={16} /> New item request</Button>} />
 
       <StatGrid cols={3} className="mt-5">
         <StatCard label="Waiting for review" value={count("Pending")} icon={Clock3} tone="amber" />
@@ -44,7 +46,7 @@ export function RequestItems({ notify }) {
           <EmptyState icon={PackagePlus} className="py-14" title={loading ? "Loading…" : "No requests yet"} description={loading ? undefined : "Click New item request when your department needs more items."} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
+            <Table className="w-full min-w-[820px] text-left text-sm">
               <thead><tr className="text-[11px] uppercase tracking-wider text-slate-500">{["Reference", "Item", "Qty", "Priority", "Status", "Sent", ""].map((h, i) => <th key={i} className="whitespace-nowrap border-b border-neutral-200 bg-slate-50/80 px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
               <tbody>
                 {requests.map((r) => (
@@ -55,11 +57,11 @@ export function RequestItems({ notify }) {
                     <td className={`whitespace-nowrap px-4 py-3 ${PRIORITY_STYLE[r.priority]}`}>{r.priority}</td>
                     <td className="max-w-[18rem] px-4 py-3"><Pill className={REQUEST_STATUS_STYLE[r.status]}>{r.status}</Pill><div className="mt-1 text-xs text-slate-500">{STATUS_HINT[r.status]}</div>{r.review_note && <p className="mt-1 text-xs text-slate-700"><b className="font-semibold">{r.reviewed_by}:</b> {r.review_note}</p>}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">{fmtDate(r.created_at)}</td>
-                    <td className="px-4 py-3 text-right">{r.status === "Pending" && <Button size="sm" variant="outline" onClick={() => setDialog({ cancel: r })} className="gap-1.5 rounded-lg"><X size={13} /> Cancel</Button>}</td>
+                    <td className="px-4 py-3 text-right"><RowActions label="Request actions" items={[{ label: "Cancel request", icon: X, destructive: true, hidden: r.status !== "Pending", onSelect: () => setDialog({ cancel: r }) }]} /></td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </SectionCard>

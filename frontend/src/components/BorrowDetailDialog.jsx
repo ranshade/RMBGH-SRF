@@ -14,7 +14,7 @@ function Detail({ label, children }) {
   return <div className="min-w-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-slate-900">{children || "—"}</dd></div>;
 }
 const stamp = (iso) => (iso ? `${fmtDate(iso)} · ${fmtTime(iso)}` : null);
-const STEP_LABEL = { Approved: "Approved", Rejected: "Rejected", Borrowed: "Released to borrower", Returned: "Returned", Cancelled: "Cancelled" };
+const STEP_LABEL = { Approved: "Approved", Rejected: "Disapproved", Borrowed: "Released to borrower", Returned: "Returned", Cancelled: "Cancelled" };
 const DOT = { Approved: "bg-emerald-500", Rejected: "bg-rose-500", Borrowed: "bg-sky-500", Returned: "bg-indigo-500", Cancelled: "bg-slate-400", Requested: "bg-slate-400" };
 // What the approver is asked to write for the next step.
 const NOTE = {
@@ -32,12 +32,13 @@ export function BorrowDetailDialog({ request, staff, onClose, onAction, onCancel
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
+  const [rejecting, setRejecting] = useState(false);
   const r = request;
   const canAct = staff && ["Pending", "Approved", "Borrowed"].includes(r.status);
 
   const act = (status) => {
     const text = note.trim();
-    if (status === "Rejected" && !text) { setNoteError("Add a reason for rejecting. The borrower will see it."); return; }
+    if (status === "Rejected" && !text) { setNoteError("Write why you are disapproving. The borrower will see it."); return; }
     setNoteError("");
     return run(async () => { await onAction(status, text); setNote(""); });
   };
@@ -64,7 +65,7 @@ export function BorrowDetailDialog({ request, staff, onClose, onAction, onCancel
             <Detail label="Date needed">{fmtDay(r.date_needed)}</Detail>
             <Detail label="Return by">{fmtDay(r.expected_return_date)}</Detail>
             <div className="sm:col-span-2"><Detail label="Purpose"><span className="whitespace-pre-wrap font-normal">{r.purpose}</span></Detail></div>
-            {legacyNote && <div className="sm:col-span-2"><Detail label={r.status === "Rejected" ? "Reason for rejection" : "IT remarks"}><span className="whitespace-pre-wrap font-normal">{legacyNote}</span></Detail></div>}
+            {legacyNote && <div className="sm:col-span-2"><Detail label={r.status === "Rejected" ? "Reason for disapproval" : "IT remarks"}><span className="whitespace-pre-wrap font-normal">{legacyNote}</span></Detail></div>}
           </dl>
 
           <ol aria-label="History" className="space-y-0">
@@ -81,10 +82,10 @@ export function BorrowDetailDialog({ request, staff, onClose, onAction, onCancel
           </ol>
 
           {canAct && (
-            <div className="space-y-1.5">
-              <label htmlFor="borrow-note" className="text-sm font-medium text-slate-800">Remarks {r.status === "Pending" && <span className="font-normal text-slate-400">(required if you reject)</span>}</label>
-              <Textarea id="borrow-note" value={note} onChange={(e) => { setNote(e.target.value); if (noteError) setNoteError(""); }} rows={2} maxLength={500} aria-invalid={noteError ? true : undefined} className={cn("resize-none", noteError && "border-rose-300")} placeholder={NOTE[r.status].placeholder} />
-              <div className="flex items-center justify-between gap-3 text-xs"><span className={noteError ? "font-medium text-rose-600" : "text-slate-500"} role={noteError ? "alert" : undefined}>{noteError || NOTE[r.status].hint}</span><span className="tabular-nums text-slate-400">{note.length}/500</span></div>
+            <div className={cn("space-y-1.5", rejecting && "rounded-lg border border-rose-200 bg-rose-50/50 p-3")}>
+              <label htmlFor="borrow-note" className="text-sm font-medium text-slate-800">{rejecting ? <>Reason for disapproval <span className="text-rose-500">*</span></> : <>Remarks <span className="font-normal text-slate-400">(optional)</span></>}</label>
+              <Textarea id="borrow-note" value={note} onChange={(e) => { setNote(e.target.value); if (noteError) setNoteError(""); }} rows={2} maxLength={500} aria-invalid={noteError ? true : undefined} className={cn("resize-none", noteError && "border-rose-300")} placeholder={rejecting ? "e.g. The unit is reserved for another activity on that date." : NOTE[r.status].placeholder} />
+              <div className="flex items-center justify-between gap-3 text-xs"><span className={noteError ? "font-medium text-rose-600" : "text-slate-500"} role={noteError ? "alert" : undefined}>{noteError || (rejecting ? "The borrower will see this reason." : NOTE[r.status].hint)}</span><span className="tabular-nums text-slate-400">{note.length}/500</span></div>
             </div>
           )}
 
@@ -102,10 +103,11 @@ export function BorrowDetailDialog({ request, staff, onClose, onAction, onCancel
 
           {!confirmCancel && (
             <DialogFooter className="mt-2">
-              <Button variant="outline" onClick={onClose}>Close</Button>
-              {staff && ["Pending", "Approved"].includes(r.status) && <Button variant="outline" className="border-rose-200 text-rose-600 hover:bg-rose-50" disabled={busy} onClick={() => act("Rejected")}>Reject</Button>}
-              {staff && r.status === "Pending" && <Button variant="primary" disabled={busy} onClick={() => act("Approved")}>{busy ? "Saving…" : "Approve"}</Button>}
-              {staff && r.status === "Approved" && <Button variant="primary" disabled={busy} onClick={() => act("Borrowed")}>{busy ? "Saving…" : "Release item"}</Button>}
+              <Button variant="outline" onClick={rejecting ? () => { setRejecting(false); setNoteError(""); } : onClose}>{rejecting ? "Back" : "Close"}</Button>
+              {rejecting && <Button variant="destructive" disabled={busy} onClick={() => act("Rejected")}>{busy ? "Saving…" : "Confirm disapproval"}</Button>}
+              {!rejecting && staff && ["Pending", "Approved"].includes(r.status) && <Button variant="outline" className="border-rose-200 text-rose-600 hover:bg-rose-50" disabled={busy} onClick={() => setRejecting(true)}>Disapprove</Button>}
+              {!rejecting && staff && r.status === "Pending" && <Button variant="primary" disabled={busy} onClick={() => act("Approved")}>{busy ? "Saving…" : "Approve"}</Button>}
+              {!rejecting && staff && r.status === "Approved" && <Button variant="primary" disabled={busy} onClick={() => act("Borrowed")}>{busy ? "Saving…" : "Release item"}</Button>}
               {staff && r.status === "Borrowed" && <Button variant="success" disabled={busy} onClick={() => act("Returned")}>{busy ? "Saving…" : "Mark as returned"}</Button>}
               {!staff && ["Pending", "Approved"].includes(r.status) && <Button variant="outline" className="border-rose-200 text-rose-600 hover:bg-rose-50" onClick={() => setConfirmCancel(true)}>Cancel request</Button>}
             </DialogFooter>

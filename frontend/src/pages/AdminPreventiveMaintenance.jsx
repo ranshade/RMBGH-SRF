@@ -1,3 +1,5 @@
+import { SearchInput } from "@/components/FilterBar";
+import { Table } from "@/components/ui/table";
 import React, { useMemo, useState } from "react";
 import { CalendarCheck, Download, FileText, Plus, Printer, Search, X } from "lucide-react";
 import { useLoad, fmtDay } from "@/lib/borrow";
@@ -48,7 +50,7 @@ export function AdminPreventiveMaintenance({ notify, canEdit = true, canEditAsse
   return (
     <div className="page-shell">
       <PageHeader icon={CalendarCheck} title="Preventive Maintenance" description="PM schedule of the IT Department's units and the digital Preventive Maintenance Report. Visible to Super Admin only."
-        action={<div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => setDialog({ type: "export" })} className="h-11 gap-2 rounded-xl px-4 font-semibold"><Download size={15} /> Generate report</Button>{canEdit && <Button variant="primary" onClick={() => setDialog({ type: "pick" })} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Plus size={16} /> New PM report</Button>}</div>} />
+        action={<div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" onClick={() => setDialog({ type: "export" })}><Download size={15} /> Generate report</Button>{canEdit && <Button size="sm" variant="primary" onClick={() => setDialog({ type: "pick" })}><Plus size={16} /> New PM report</Button>}</div>} />
 
       <div className="mt-5 flex flex-wrap gap-2">{tabBtn("schedule", "Schedule")}{tabBtn("reports", `Reports${reports.length ? ` (${reports.length})` : ""}`)}</div>
 
@@ -58,12 +60,12 @@ export function AdminPreventiveMaintenance({ notify, canEdit = true, canEditAsse
       ) : (
         <SectionCard flush className="mt-5" title="PM reports" description="Newest first. Open one to view or print it like the paper form.">
           <div className="border-b border-slate-100 p-4">
-            <label className="relative block max-w-xl"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(e) => { setSearch(e.target.value); setLimit(STEP); }} placeholder="Search reference no., department, unit, serviced by…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14} /></button>}</label>
+            <SearchInput className="max-w-xl" value={search} onChange={(v) => ((e) => { setSearch(e.target.value); setLimit(STEP); })({ target: { value: v } })} placeholder="Search reference no., department, unit, serviced by…" aria-label="Clear search" />
           </div>
           {shown.length === 0 ? <EmptyState icon={FileText} title={loading ? "Loading…" : reports.length ? "No reports match" : "No PM reports yet"} description={loading ? undefined : reports.length ? "Try a different search." : "Click New PM report to fill in the form for a unit."} className="py-14" /> : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-sm">
+                <Table className="w-full min-w-[900px] text-left text-sm">
                   <thead><tr className="text-[11px] uppercase tracking-wider text-slate-500">{["Reference", "PMS date", "Unit", "Department", "Result", "Checks", "Serviced by", ""].map((h, i) => <th key={i} className="whitespace-nowrap border-b border-neutral-200 bg-slate-50/80 px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
                   <tbody>
                     {rows.map((r) => (
@@ -79,7 +81,7 @@ export function AdminPreventiveMaintenance({ notify, canEdit = true, canEditAsse
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
               <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
                 <span>Showing <b className="font-semibold text-slate-700">{rows.length}</b> of <b className="font-semibold text-slate-700">{shown.length}</b> report{shown.length === 1 ? "" : "s"}</span>

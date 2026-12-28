@@ -40,7 +40,7 @@ function paint() {
 }
 
 export const tabAlert = {
-  /** The title to show when not blinking (for example "(2) IT Service Request | RMBGH"). */
+  /** The title to show when not blinking (for example "(2) Helpdesk System | RMBGH"). */
   setRestTitle(title) { restTitle = title; if (!stopTimer) document.title = title; },
   start(text) {
     message = text || "New notification!";

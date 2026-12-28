@@ -15,7 +15,7 @@ export async function api(path, options = {}) {
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   const acting = getActingEmployee(); // only honoured by the server for the shared Super Admin account
-  if (token && acting) headers["X-IT-Employee"] = acting;
+  if (token && acting) headers["X-IT-Employee"] = encodeURIComponent(acting);
   const response = await fetch(`${API_URL}${path}`, { ...options, headers });
   const payload = await response.json().catch(() => ({}));
   if (response.status === 401 && token && path !== "/login") window.dispatchEvent(new Event("auth:expired"));

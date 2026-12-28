@@ -1,3 +1,4 @@
+import { Table } from "@/components/ui/table";
 import React, { useMemo, useState } from "react";
 import { CheckCircle2, ClipboardList, Clock3, Inbox } from "lucide-react";
 import { SectionCard } from "@/components/SectionCard";
@@ -27,7 +28,7 @@ function OverviewTables({ reports, showBorrowing = true }) {
       <SectionCard flush title="Service requests" description={`Latest ${ROWS} requests from employees`}>
         {services.length === 0 ? <EmptyState className="py-10" title="No service requests yet" /> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <Table className="w-full min-w-[560px] text-left text-sm">
               <thead><tr className="border-b border-neutral-200 bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500">{["Ticket", "Request", "Reporter", "Status", "Filed"].map((h) => <th key={h} className={TH}>{h}</th>)}</tr></thead>
               <tbody>
                 {services.map((r) => (
@@ -40,7 +41,7 @@ function OverviewTables({ reports, showBorrowing = true }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </SectionCard>
@@ -48,7 +49,7 @@ function OverviewTables({ reports, showBorrowing = true }) {
       {showBorrowing && <SectionCard flush title="Borrow requests" description={`Latest ${ROWS} equipment borrow requests`}>
         {borrowRows.length === 0 ? <EmptyState className="py-10" title={loading ? "Loading…" : "No borrow requests yet"} /> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <Table className="w-full min-w-[560px] text-left text-sm">
               <thead><tr className="border-b border-neutral-200 bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500">{["Reference", "Equipment", "Borrower", "Needed → Return", "Status"].map((h) => <th key={h} className={TH}>{h}</th>)}</tr></thead>
               <tbody>
                 {borrowRows.map((r) => (
@@ -61,7 +62,7 @@ function OverviewTables({ reports, showBorrowing = true }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </SectionCard>}
@@ -101,13 +102,13 @@ export function AdminDashboard({ user, reports, isSuper, showBorrowing = true, t
       <>
         <StatGrid>
           <StatCard label="All requests" value={d.total} icon={ClipboardList} tone="slate" />
-          <StatCard label="Open" value={d.open} icon={Inbox} tone="sky" hint={`Waiting for ${TEAMS[team]?.short || "IT"}`} />
+          <StatCard label="Open" value={d.open} icon={Inbox} tone="sky" hint={`Waiting for ${TEAMS[team]?.short || "the service teams"}`} />
           <StatCard label="In progress" value={d.progress} icon={Clock3} tone="amber" />
           <StatCard label="Resolved" value={d.resolved} icon={CheckCircle2} tone="emerald" />
         </StatGrid>
         <div className="grid gap-5 lg:grid-cols-2">
           <PieCard title="Requests by status" description="Open, in progress, and resolved" rows={pieRows(statusRows)} />
-          <StackedBarCard title={team === "biomed" ? "Requests handled per Bio-Med staff" : "Requests handled per IT worker"} description="Resolved and in-progress requests, by the staff credited" rows={d.workerRows} series={WORKER_SERIES} />
+          <StackedBarCard title={team === "biomed" ? "Requests handled per Bio-Med staff" : team === "all" ? "Requests handled per staff" : "Requests handled per IT worker"} description="Resolved and in-progress requests, by the staff credited" rows={d.workerRows} series={WORKER_SERIES} />
         </div>
         <TrendAreaCard reports={reports} range={range} onRangeChange={setRange} />
         <OverviewTables reports={reports} showBorrowing={showBorrowing} />
@@ -122,7 +123,7 @@ export function AdminDashboard({ user, reports, isSuper, showBorrowing = true, t
   return (
     <>
       <StatGrid cols={3}>
-        <StatCard label="Open requests" value={d.open} icon={Inbox} tone="sky" hint={`Waiting for ${TEAMS[team]?.short || "IT"}`} />
+        <StatCard label="Open requests" value={d.open} icon={Inbox} tone="sky" hint={`Waiting for ${TEAMS[team]?.short || "the service teams"}`} />
         <StatCard label="My in progress" value={d.mineProgress} icon={Clock3} tone="amber" />
         <StatCard label="My resolved" value={d.mineResolved} icon={CheckCircle2} tone="emerald" />
       </StatGrid>

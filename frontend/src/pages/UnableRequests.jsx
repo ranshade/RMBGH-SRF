@@ -1,3 +1,6 @@
+import { RowActions } from "@/components/RowActions";
+import { SearchInput } from "@/components/FilterBar";
+import { Table } from "@/components/ui/table";
 import React, { useMemo, useState } from "react";
 import { CalendarDays, CircleAlert, Download, Hourglass, RotateCcw, Search, TriangleAlert, X } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
@@ -50,7 +53,7 @@ export function UnableRequests({ reports, onOpen, onReopen, onGenerate }) {
     <div className="page-shell">
       <PageHeader icon={TriangleAlert} title="Unable to Complete" description="Requests IT could not finish, with the reason. Reopen one once the part or fix is available."
         meta={<span className="rounded-full border border-rose-100 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">{all.length} unable to complete</span>}
-        action={<Button variant="primary" onClick={() => onGenerate(rows)} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-sky-600/15"><Download size={16} /> Generate Excel</Button>} />
+        action={<Button size="sm" variant="primary" onClick={() => onGenerate(rows)}><Download size={16} /> Generate Excel</Button>} />
 
       <StatGrid cols={3} className="mt-5">
         <StatCard label="Total unable to complete" value={all.length} icon={TriangleAlert} tone="rose" />
@@ -69,7 +72,7 @@ export function UnableRequests({ reports, onOpen, onReopen, onGenerate }) {
       <SectionCard headerClassName="md:hidden" title="Find requests" description="Search by ticket, request, reporter, or the reason. Dates are the day it was marked unable to complete."
         action={<span className="rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">{rows.length} results</span>}>
         <div className="grid gap-2.5 lg:grid-cols-[minmax(240px,1.6fr)_minmax(140px,.7fr)_minmax(250px,1fr)]">
-          <label className="relative min-w-0"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={f.search} onChange={set("search")} aria-label="Search unable to complete requests" placeholder="Search ticket, request, reporter, reason…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />{f.search && <button type="button" onClick={() => setF({ ...f, search: "" })} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14} /></button>}</label>
+          <SearchInput className="min-w-0" value={f.search} onChange={(v) => (set("search"))({ target: { value: v } })} placeholder="Search ticket, request, reporter, reason…" aria-label="Search unable to complete requests" />
           <FilterSelect value={f.severity || "all"} onValueChange={pick("severity")} aria-label="Filter by priority" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All Priorities" }, ...SEVERITIES.map((s) => ({ value: s.value, label: s.value }))]} />
           <div className={`flex h-11 min-w-0 items-center gap-2 rounded-xl border px-3 focus-within:bg-white focus-within:ring-4 ${rangeInvalid ? "border-rose-300 bg-rose-50/40 focus-within:border-rose-400 focus-within:ring-rose-50" : "border-slate-200 bg-slate-50/60 focus-within:border-sky-300 focus-within:ring-sky-50"}`}>
             <input type="date" aria-label="Marked from" aria-invalid={rangeInvalid || undefined} max={f.to || undefined} value={f.from} onChange={set("from")} className="w-full min-w-0 bg-transparent text-sm text-slate-700 outline-none" />
@@ -88,7 +91,7 @@ export function UnableRequests({ reports, onOpen, onReopen, onGenerate }) {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1180px] text-left text-sm">
+              <Table className="w-full min-w-[1180px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-neutral-200 bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500">
                     {["Ticket", "Request", "Reporter", "Priority", "Reason", "Marked on", "Waiting", "Assisted by", ""].map((h, i) => <th key={i} className="px-5 py-3 font-semibold">{h}</th>)}
@@ -105,11 +108,11 @@ export function UnableRequests({ reports, onOpen, onReopen, onGenerate }) {
                       <td className="whitespace-nowrap px-5 py-3.5 text-neutral-600">{fmtDate(markedAt(r))}</td>
                       <td className="whitespace-nowrap px-5 py-3.5"><span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${agingClass(d)}`}>{d === 0 ? "Today" : `${d} d`}</span></td>
                       <td className="px-5 py-3.5 text-neutral-700">{r.assisted_by || <span className="text-neutral-400">—</span>}</td>
-                      <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="outline" onClick={() => onReopen(r.ticket_number)} className="gap-1.5 rounded-lg" title="Move back to In progress"><RotateCcw size={13} /> Reopen</Button></td>
+                      <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}><RowActions label={`Actions for ${r.ticket_number}`} items={[{ label: "Reopen", icon: RotateCcw, onSelect: () => onReopen(r.ticket_number) }]} /></td>
                     </tr>
                   ); })}
                 </tbody>
-              </table>
+              </Table>
             </div>
             {rows.length > limit && <div className="border-t border-slate-100 p-3 text-center"><Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE)}>Show more ({rows.length - limit} remaining)</Button></div>}
           </>

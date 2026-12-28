@@ -1,5 +1,6 @@
+import { SearchInput } from "@/components/FilterBar";
 import React, { useMemo, useState } from "react";
-import { ArrowRight, Package, PackageSearch, Search, X } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Package, PackageSearch, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLoad } from "@/lib/borrow";
 import { borrowVisual } from "@/lib/borrowVisual";
@@ -55,7 +56,7 @@ export function ItemCard({ item, onBorrow }) {
 
 const Skeleton = () => <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="h-36 animate-pulse bg-slate-100" /><div className="space-y-2.5 p-4"><div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" /><div className="h-3 w-full animate-pulse rounded bg-slate-100" /><div className="h-9 animate-pulse rounded-xl bg-slate-100" /></div></div>;
 
-export function BorrowCatalog({ notify, onSubmitted }) {
+export function BorrowCatalog({ notify, onSubmitted, onOpenMine }) {
   const { data: items, loading, reload } = useLoad("/borrow/items", notify);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -83,16 +84,12 @@ export function BorrowCatalog({ notify, onSubmitted }) {
     <div className="page-shell">
       <PageHeader eyebrow="RMBGH · Equipment" icon={PackageSearch} title="Borrow Equipment" description="Browse the IT equipment you can borrow, then send a request."
         meta={items.length > 0 && <span className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">{free} of {items.reduce((n, i) => n + i.quantity, 0)} units available</span>}
-        action={<Button variant="primary" onClick={() => setDialogItem({})} disabled={!items.some((i) => i.available > 0)} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Package size={16} /> New borrow request</Button>} />
+        action={<div className="flex flex-wrap items-center gap-2">{onOpenMine && <Button size="sm" variant="outline" onClick={onOpenMine}><ArrowLeftRight size={16} /> My Borrows</Button>}<Button size="sm" variant="primary" onClick={() => setDialogItem({})} disabled={!items.some((i) => i.available > 0)}><Package size={16} /> New borrow request</Button></div>} />
 
       <StickyBar>
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xs backdrop-blur">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <label className="relative min-w-0 flex-1">
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search equipment" placeholder="Search by name, category, or asset tag…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-10 text-sm outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />
-              {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14} /></button>}
-            </label>
+            <SearchInput className="min-w-0 flex-1" value={query} onChange={(v) => ((e) => setQuery(e.target.value))({ target: { value: v } })} placeholder="Search by name, category, or asset tag…" aria-label="Search equipment" />
             <div className="flex items-center gap-2.5 px-1"><Switch id="only-free" checked={onlyFree} onCheckedChange={setOnlyFree} /><Label htmlFor="only-free" className="cursor-pointer whitespace-nowrap text-[13px] font-medium text-slate-600">Available only</Label></div>
           </div>
           {categories.length > 1 && <div role="group" aria-label="Categories" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5">{pill("all", "All", items.length)}{categories.map(([c, n]) => pill(c, c, n))}</div>}

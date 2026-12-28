@@ -51,7 +51,7 @@ export function buildPmWorkbook(ExcelJS, input) {
   const { from, to, department } = input;
   const d = buildPmReportData(input);
   const wb = new ExcelJS.Workbook();
-  wb.creator = "RMBGH IT Service Request Portal"; wb.created = new Date();
+  wb.creator = "RMBGH Helpdesk System"; wb.created = new Date();
   const period = from || to ? `${from ? longDate(from) : "the beginning"} to ${to ? longDate(to) : "today"}` : "All time";
 
   // ---- Summary

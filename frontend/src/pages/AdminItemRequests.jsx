@@ -1,3 +1,6 @@
+import { SearchInput } from "@/components/FilterBar";
+import { Table } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
 import React, { useMemo, useState } from "react";
 import { CircleCheck, Clock3, PackageCheck, ReceiptText, Search, X, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
@@ -15,7 +18,7 @@ const STATUSES = ["Pending", "Approved", "In PPMP", "Fulfilled", "Rejected", "Ca
 const STEP = 50;
 
 /** IT: the new-item requests of every department. canEdit = "Item Requests" edit access; without it the list is read-only. */
-export function AdminItemRequests({ notify, canEdit = true }) {
+export function AdminItemRequests({ notify, canEdit = true, onOpenPpmp }) {
   const { data: requests, reload, loading } = useLoad("/admin/item-requests", notify);
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
@@ -39,7 +42,8 @@ export function AdminItemRequests({ notify, canEdit = true }) {
 
   return (
     <div className="page-shell">
-      <PageHeader icon={PackageCheck} title="Item Requests" description="Requests from departments for new items, for example when they do not have enough PCs. Approved requests become suggestions in the PPMP." />
+      <PageHeader icon={PackageCheck} title="Item Requests" description="Requests from departments for new items, for example when they do not have enough PCs. Approved requests become suggestions in the PPMP."
+        action={onOpenPpmp && <Button size="sm" variant="outline" onClick={onOpenPpmp}><ReceiptText size={15} /> PPMP</Button>} />
       <StatGrid className="mt-5">
         <StatCard label="Pending" value={count("Pending")} icon={Clock3} tone="amber" hint="Needs your decision" />
         <StatCard label="Approved" value={count("Approved")} icon={CircleCheck} tone="emerald" hint="Waiting to be planned" />
@@ -49,14 +53,14 @@ export function AdminItemRequests({ notify, canEdit = true }) {
 
       <SectionCard flush className="mt-5" title="All requests" description="Pending requests come first. Click one to review it.">
         <div className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
-          <label className="relative min-w-0"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(e) => { setSearch(e.target.value); setLimit(STEP); }} aria-label="Search item requests" placeholder="Search reference, department, item, reason…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14} /></button>}</label>
+          <SearchInput className="min-w-0" value={search} onChange={(v) => ((e) => { setSearch(e.target.value); setLimit(STEP); })({ target: { value: v } })} placeholder="Search reference, department, item, reason…" aria-label="Search item requests" />
           <FilterSelect value={status || "all"} onValueChange={(v) => { setStatus(v === "all" ? "" : v); setLimit(STEP); }} aria-label="Filter by status" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All statuses" }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
           <FilterSelect value={department || "all"} onValueChange={(v) => { setDepartment(v === "all" ? "" : v); setLimit(STEP); }} aria-label="Filter by department" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All departments" }, ...departments.map((d) => ({ value: d, label: d }))]} />
         </div>
         {rows.length === 0 ? <EmptyState icon={PackageCheck} className="py-14" title={loading ? "Loading…" : requests.length ? "No requests match" : "No item requests yet"} description={loading ? undefined : requests.length ? "Try a different search or filter." : "When a department asks for a new item, it shows up here."} /> : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] text-left text-sm">
+              <Table className="w-full min-w-[980px] text-left text-sm">
                 <thead><tr className="text-[11px] uppercase tracking-wider text-slate-500">{["Reference", "Department", "Item", "Qty", "Has now", "Priority", "Status", "Sent"].map((h) => <th key={h} className="whitespace-nowrap border-b border-neutral-200 bg-slate-50/80 px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
                 <tbody>
                   {visible.map((r) => (
@@ -72,7 +76,7 @@ export function AdminItemRequests({ notify, canEdit = true }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             {rows.length > limit && <div className="border-t border-slate-100 p-3 text-center"><button type="button" onClick={() => setLimit((n) => n + STEP)} className="rounded-lg border border-slate-200 bg-white px-4 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Show more ({rows.length - limit} remaining)</button></div>}
           </>

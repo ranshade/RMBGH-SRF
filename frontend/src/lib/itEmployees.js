@@ -1,14 +1,19 @@
-/* IT employees who share the Super Admin account. Keep in sync with backend/app/Support/ItEmployees.php. */
-export const IT_EMPLOYEES = [
-  "Colin Arias",
-  "Sharmaine Dy Banquiles",
-  "Jan Bert Doquenia",
-  "John Benedict Fernando",
-  "John Carlo Goco",
-  "Ruel Subaran",
-  "Michael Villamor",
-];
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 
+/* The names come from the IT Admin user accounts. */
 const KEY = "srp_it_employee";
-export const getActingEmployee = () => { const n = localStorage.getItem(KEY); return IT_EMPLOYEES.includes(n) ? n : ""; };
+export const getActingEmployee = () => localStorage.getItem(KEY) || "";
 export const saveActingEmployee = (name) => (name ? localStorage.setItem(KEY, name) : localStorage.removeItem(KEY));
+
+export function useItEmployees(enabled = true) {
+  const [names, setNames] = useState([]);
+  useEffect(() => {
+    if (!enabled) return;
+    api("/it-employees").then((r) => {
+      setNames(r.data);
+      if (getActingEmployee() && !r.data.includes(getActingEmployee())) saveActingEmployee("");
+    }).catch(() => {});
+  }, [enabled]);
+  return names;
+}

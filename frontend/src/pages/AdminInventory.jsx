@@ -1,3 +1,5 @@
+import { RowActions } from "@/components/RowActions";
+import { Table } from "@/components/ui/table";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, BatteryCharging, Boxes, Building2, Camera, CheckCircle2, Cpu, Download, HardDrive, Headphones, Keyboard, Laptop, Monitor, Mouse, Network, Pencil, Plus, Printer, Projector, Router, ScanLine, Search, Server, Smartphone, Tablet, Trash2, Tv, Upload, Wrench, X } from "lucide-react";
 import { api } from "@/lib/api";
@@ -155,9 +157,9 @@ export function AdminInventory({ notify, canEdit = true, canLogPm = true }) {
     <div className="page-shell">
       <PageHeader icon={Boxes} title="Asset Management" description="Computers and equipment held by the IT Department. Visible to Super Admin only."
         action={<div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={exportExcel} disabled={exporting || assets.length === 0} className="h-11 gap-2 rounded-xl px-4 font-semibold"><Download size={15} /> {exporting ? "Exporting…" : "Export Excel"}</Button>
-          {canEdit && <Button variant="outline" onClick={() => setDialog({ type: "import" })} className="h-11 gap-2 rounded-xl px-4 font-semibold"><Upload size={15} /> Import Excel</Button>}
-          {canEdit && <Button variant="primary" onClick={() => setDialog({ type: "edit" })} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Plus size={16} /> Add unit</Button>}
+          <Button size="sm" variant="outline" onClick={exportExcel} disabled={exporting || assets.length === 0}><Download size={15} /> {exporting ? "Exporting…" : "Export Excel"}</Button>
+          {canEdit && <Button size="sm" variant="outline" onClick={() => setDialog({ type: "import" })}><Upload size={15} /> Import Excel</Button>}
+          {canEdit && <Button size="sm" variant="primary" onClick={() => setDialog({ type: "edit" })}><Plus size={16} /> Add unit</Button>}
         </div>} />
 
       <StatGrid className="mt-5">
@@ -216,7 +218,7 @@ export function AdminInventory({ notify, canEdit = true, canLogPm = true }) {
         {shown.length === 0 ? <EmptyState icon={Boxes} title={loading ? "Loading…" : filtering ? "No units match your filters" : "No units yet"} description={loading ? undefined : filtering ? "Try a different search or clear the filters." : "Add the computers and equipment the IT Department holds to start the inventory."} className="py-16" /> : (
           <>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1100px] text-left text-sm">
+            <Table className="w-full min-w-[1100px] text-left text-sm">
               <thead><tr className="text-[11px] uppercase tracking-wider text-slate-500">{columns.map((h) => <th key={h} className="whitespace-nowrap border-b border-neutral-200 bg-slate-50/80 px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
               <tbody>
                   {pageItems.map((a) => (
@@ -234,13 +236,12 @@ export function AdminInventory({ notify, canEdit = true, canLogPm = true }) {
                       {(() => { const pm = pmInfo(a); return <td className="whitespace-nowrap px-4 py-3"><Badge className={PM_STYLE[pm.state]}>{pmText(pm)}</Badge></td>; })()}
                       <td className="px-4 py-3"><Badge className={statusClass(a.status)}>{a.status}</Badge></td>
                       {canEdit && <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}><div className="flex items-center gap-1.5">
-                        <button onClick={() => setDialog({ type: "edit", asset: a })} aria-label={`Edit ${a.name}`} title="Edit unit" className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"><Pencil size={14} /></button>
-                        <button onClick={() => setDialog({ type: "delete", asset: a })} aria-label={`Delete ${a.name}`} title="Delete unit" className="grid h-8 w-8 place-items-center rounded-lg border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50"><Trash2 size={14} /></button>
+                        <RowActions label={`Actions for ${a.name}`} items={[{ label: "Edit unit", icon: Pencil, onSelect: () => setDialog({ type: "edit", asset: a }) }, { label: "Delete unit", icon: Trash2, destructive: true, onSelect: () => setDialog({ type: "delete", asset: a }) }]} />
                       </div></td>}
                     </tr>
                   ))}
               </tbody>
-            </table>
+            </Table>
           </div>
           <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">

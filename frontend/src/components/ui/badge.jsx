@@ -24,7 +24,7 @@ const styles = {
 export function Badge({ children, className }) {
   return (
     <span className={cn("inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-medium", styles[children] || styles.Low, className)}>
-      {children}
+      {children === "Rejected" ? "Disapproved" : children}
     </span>
   );
 }

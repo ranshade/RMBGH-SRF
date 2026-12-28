@@ -96,7 +96,7 @@ export function Login({ onSignIn, onRegister, onEnter }) {
             <div className="mb-8 flex flex-col items-center text-center md:hidden">
               <div className="grid h-20 w-20 place-items-center rounded-2xl border border-[#2e3192]/15 bg-white p-2 shadow-sm"><Logo size={64} /></div>
               <div className="mt-3 text-xl font-bold tracking-tight text-slate-900">RMBGH</div>
-              <div className="text-xs text-slate-500">IT Service Request Portal</div>
+              <div className="text-xs text-slate-500">Helpdesk System</div>
             </div>
 
             {welcome ? (

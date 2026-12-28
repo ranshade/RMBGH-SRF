@@ -9,7 +9,7 @@ class AdminController extends Controller {
  private const ROLE_LABELS = ['employee'=>'Employee','it_admin'=>'IT Admin','it_super_admin'=>'Super Admin'];
 
  private function shapeUser(User $u): array {
-   return ['id'=>$u->id,'name'=>$u->name,'username'=>$u->username,'email'=>$u->email,'role'=>$u->role,'department'=>$u->department,'is_active'=>(bool)$u->is_active,'has_password'=>!empty($u->password),'must_change_password'=>(bool)$u->must_change_password,'created_at'=>$u->created_at];
+   return ['id'=>$u->id,'name'=>$u->name,'username'=>$u->username,'email'=>$u->email,'role'=>$u->role,'team'=>$u->team ?: 'it','department'=>$u->department,'is_active'=>(bool)$u->is_active,'has_password'=>!empty($u->password),'must_change_password'=>(bool)$u->must_change_password,'created_at'=>$u->created_at];
  }
  public function users() { return response()->json(['data'=>User::query()->orderBy('name')->get()->map(fn($u)=>$this->shapeUser($u))->values()]); }
 
@@ -23,6 +23,7 @@ class AdminController extends Controller {
      'last_name'=>array_merge(['required','min:2'],$nameRule),
      'department'=>['required','string','min:2','max:120'],
      'role'=>['required',Rule::in(['employee','it_admin','it_super_admin'])],
+     'team'=>['sometimes',Rule::in(\App\Support\Teams::keys())],
      'password'=>['exclude_if:role,employee','required','string','min:10','max:200','regex:/[A-Za-z]/','regex:/\d/'],
    ],['regex'=>'The :attribute may only contain letters, spaces, periods, apostrophes, or hyphens.','password.regex'=>'The password must contain at least one letter and one number.']);
    $name = trim(preg_replace('/\s+/', ' ', $data['first_name'].' '.($data['middle_name'] ?? '').' '.$data['last_name']));
@@ -35,6 +36,7 @@ class AdminController extends Controller {
    }
    $isIt = $data['role'] !== 'employee';
    $user = User::create(['name'=>$name,'username'=>$username,'department'=>$data['department'],'role'=>$data['role'],'is_active'=>true,
+     'team'=>$data['role'] === 'it_admin' ? ($data['team'] ?? 'it') : 'it',
      'password'=>$isIt ? $data['password'] : null,'must_change_password'=>$isIt]);
    ActivityLog::record($request->user(), 'Created '.self::ROLE_LABELS[$data['role']].' account', $username);
    return response()->json(['data'=>$this->shapeUser($user->fresh()),'username'=>$username],201);
@@ -47,6 +49,7 @@ class AdminController extends Controller {
    $data=$request->validate([
      'name'=>['sometimes','required','string','min:2','max:160','regex:/^[\p{L}][\p{L} .\'’-]*$/u'],
      'role'=>['sometimes','required',Rule::in(['employee','it_admin','it_super_admin'])],
+     'team'=>['sometimes','required',Rule::in(\App\Support\Teams::keys())],
      'department'=>['sometimes','required','string','min:2','max:120'],
      'password'=>['sometimes','required','string','min:10','max:200'],
      'is_active'=>['sometimes','required','boolean'],
@@ -85,5 +88,5 @@ class AdminController extends Controller {
    return response()->json(['message'=>'User account deleted.']);
  }
  public function activityLogs() { return response()->json(['data'=>ActivityLog::latest()->limit(300)->get()]); }
- public function settings() { return response()->json(['data'=>['portal_name'=>'RMBGH IT Service Request','default_status'=>'Open','statuses'=>['Open','In progress','Waiting for user','Unable to complete','Resolved'],'severities'=>['Low','Medium','High','Critical'],'attachment_max_mb'=>5,'attachment_types'=>['PNG','JPG','JPEG','WEBP','GIF']]]); }
+ public function settings() { return response()->json(['data'=>['portal_name'=>'RMBGH Helpdesk System','default_status'=>'Open','statuses'=>['Open','In progress','Waiting for user','Unable to complete','Resolved'],'severities'=>['Low','Medium','High','Critical'],'attachment_max_mb'=>5,'attachment_types'=>['PNG','JPG','JPEG','WEBP','GIF']]]); }
 }

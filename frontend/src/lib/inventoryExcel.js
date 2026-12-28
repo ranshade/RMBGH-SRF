@@ -49,7 +49,7 @@ function addSheet(wb, tab, assets) {
 /** One tab per category (empty categories get a header-only tab). Every tab keeps the same columns, so it can be imported again. */
 export function buildInventoryWorkbook(ExcelJS, assets, categories = []) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "RMBGH IT Service Request Portal"; wb.created = new Date();
+  wb.creator = "RMBGH Helpdesk System"; wb.created = new Date();
   const used = new Set();
   for (const category of categoryList(categories, assets)) {
     // Excel tab names: at most 31 characters, none of * ? : \ / [ ], no duplicates.

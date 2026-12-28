@@ -1,5 +1,7 @@
+import { SearchInput } from "@/components/FilterBar";
+import { Table } from "@/components/ui/table";
 import React from "react";
-import { IT_EMPLOYEES } from "@/lib/itEmployees";
+import { useItEmployees } from "@/lib/itEmployees";
 import { Calendar, CircleAlert, CircleCheck, Download, Headset, MonitorPlay, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { StickyBar } from "@/components/StickyBar";
@@ -12,19 +14,20 @@ import { FilterSelect } from "@/components/FilterSelect";
 import { openDisplayTab } from "@/lib/display";
 import { SEVERITIES, STATUSES, categoryOf, fmtDate, fmtTime, needsAttention } from "@/lib/format";
 
-export function AdminReports({ reports, total, filters, setFilters, onOpen, onGenerate, canAssign, onAssign, mode = "active" }) {
+export function AdminReports({ reports, total, filters, setFilters, onOpen, onGenerate, canAssign, onAssign, mode = "active", onSwitch }) {
+  const itNames = useItEmployees();
   const resolvedMode = mode === "resolved";
   const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.value });
   const pick = (k) => (value) => setFilters({ ...filters, [k]: value === "all" ? "" : value });
   const rangeInvalid = !!(filters.from && filters.to && filters.from > filters.to);
   return (
     <div className="page-shell">
-      <PageHeader icon={resolvedMode ? CircleCheck : Headset} title={resolvedMode ? "Resolved Requests" : "Service Requests"} description={resolvedMode ? "Requests that have been resolved, kept separate from active work" : "Requests submitted by employees to IT"} meta={<span className="rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{total} {resolvedMode ? "resolved requests" : "active requests"}</span>} action={<div className="flex items-center gap-2">{!resolvedMode && <Button variant="outline" onClick={openDisplayTab} title="Open the live monitor in a new tab for the TV" className="h-11 gap-2 rounded-xl px-5 font-semibold"><MonitorPlay size={16} /> Display</Button>}<Button variant="primary" onClick={onGenerate} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-brand/15"><Download size={15} /> Generate Excel</Button></div>} />
+      <PageHeader icon={resolvedMode ? CircleCheck : Headset} title={resolvedMode ? "Resolved Requests" : "Service Requests"} description={resolvedMode ? "Requests that have been resolved, kept separate from active work" : "Requests submitted by employees to IT"} meta={<span className="rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{total} {resolvedMode ? "resolved requests" : "active requests"}</span>} action={<div className="flex flex-wrap items-center gap-2">{onSwitch && <Button size="sm" variant="outline" onClick={onSwitch}>{resolvedMode ? <><Headset size={16} /> Service Requests</> : <><CircleCheck size={16} /> Resolved Requests</>}</Button>}{!resolvedMode && <Button size="sm" variant="outline" onClick={openDisplayTab} title="Open the live monitor in a new tab for the TV"><MonitorPlay size={16} /> Display</Button>}<Button size="sm" variant="primary" onClick={onGenerate}><Download size={15} /> Generate Excel</Button></div>} />
 
       <StickyBar>
       <SectionCard headerClassName="md:hidden" title="Find requests" description={resolvedMode ? "Filter by keyword, priority, or filing date." : "Filter by keyword, status, priority, or filing date."} action={<span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{reports.length} results</span>}>
         <div className={`grid gap-2.5 ${resolvedMode ? "lg:grid-cols-[minmax(240px,1.6fr)_minmax(140px,.7fr)_minmax(250px,1fr)]" : "lg:grid-cols-[minmax(240px,1.6fr)_minmax(140px,.7fr)_minmax(140px,.7fr)_minmax(250px,1fr)]"}`}>
-          <label className="relative min-w-0"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"/><input value={filters.search} onChange={set("search")} placeholder="Search title, ticket number, or reporter..." className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50"/>{filters.search && <button type="button" onClick={() => setFilters({...filters, search: ""})} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14}/></button>}</label>
+          <SearchInput className="min-w-0" value={filters.search} onChange={(v) => (set("search"))({ target: { value: v } })} placeholder="Search title, ticket number, or reporter..." aria-label="Clear search" />
           {!resolvedMode && <FilterSelect value={filters.status || "all"} onValueChange={pick("status")} aria-label="Filter by status" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All Statuses" }, ...STATUSES.filter((s) => s !== "Resolved" && s !== "Unable to complete").map((s) => ({ value: s, label: s }))]} />}
           <FilterSelect value={filters.severity || "all"} onValueChange={pick("severity")} aria-label="Filter by priority" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All Priorities" }, ...SEVERITIES.map((s) => ({ value: s.value, label: s.value }))]} />
           <div className={`flex h-11 min-w-0 items-center gap-2 rounded-xl border px-3 focus-within:bg-white focus-within:ring-4 ${rangeInvalid ? "border-rose-300 bg-rose-50/40 focus-within:border-rose-400 focus-within:ring-rose-50" : "border-slate-200 bg-slate-50/60 focus-within:border-sky-300 focus-within:ring-sky-50"}`}><Calendar size={15} className="shrink-0 text-slate-400"/><input type="date" aria-label="From date" aria-invalid={rangeInvalid || undefined} max={filters.to || undefined} value={filters.from} onChange={set("from")} className="min-w-0 w-full bg-transparent text-xs text-slate-600 outline-none"/><span className="text-slate-300">—</span><input type="date" aria-label="To date" aria-invalid={rangeInvalid || undefined} min={filters.from || undefined} value={filters.to} onChange={set("to")} className="min-w-0 w-full bg-transparent text-xs text-slate-600 outline-none"/></div>
@@ -38,7 +41,7 @@ export function AdminReports({ reports, total, filters, setFilters, onOpen, onGe
           <EmptyState icon={Headset} title={resolvedMode ? "No resolved requests yet" : "No service requests found"} description={resolvedMode ? "Requests will move here once they are resolved" : "Requests submitted by employees will appear here"} className="py-16" />
         ) : (
           <div className="overflow-x-auto">
-            <table className={`w-full text-left text-sm ${canAssign ? "min-w-[1040px]" : "min-w-[820px]"}`}>
+            <Table className={`w-full text-left text-sm ${canAssign ? "min-w-[1040px]" : "min-w-[820px]"}`}>
               <thead>
                 <tr className="border-b border-neutral-200 bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500">
                   {["Ticket", "Request", "Reporter", "Priority", resolvedMode ? "Resolved on" : "Status", "Filed", ...(canAssign ? ["Assisted by (report)"] : [])].map((h) => <th key={h} className="px-5 py-3 font-semibold">{h}</th>)}
@@ -59,7 +62,7 @@ export function AdminReports({ reports, total, filters, setFilters, onOpen, onGe
                           <SelectTrigger aria-label={`IT who assisted ${r.ticket_number}`} className="h-8 w-52 text-xs"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="auto" className="text-xs">{`Auto · ${r.assisted_by || "not yet assigned"}`}</SelectItem>
-                            {IT_EMPLOYEES.map((n) => <SelectItem key={n} value={n} className="text-xs">{n}</SelectItem>)}
+                            {[...new Set([...itNames, r.assisted_by_name].filter(Boolean))].map((n) => <SelectItem key={n} value={n} className="text-xs">{n}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       </td>
@@ -67,7 +70,7 @@ export function AdminReports({ reports, total, filters, setFilters, onOpen, onGe
                   </tr>
                 ); })}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </SectionCard>

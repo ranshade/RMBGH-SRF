@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Eye, KeyRound, LayoutGrid, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import { SettingsList, SettingsRow, SideNavCard } from "@/components/SettingsList";
 import { SectionCard } from "@/components/SectionCard";
 import { SearchInput } from "@/components/FilterBar";
 import { UnderDevelopmentDialog } from "@/components/PageUnderDevelopment";
@@ -18,17 +19,6 @@ const TABS = [["pages", "Pages", "Choose which pages users can open."], ["roles"
 const TAB_ICONS = { pages: LayoutGrid, roles: KeyRound, portal: ShieldCheck, preferences: SlidersHorizontal };
 const STATES = { live: ["Live", "bg-emerald-500"], development: ["Under development", "bg-amber-500"], hidden: ["Hidden", "bg-slate-400"] };
 const NOTE = { live: "is live again.", development: "is now under development for other users.", hidden: "is now hidden from other users." };
-
-/** One settings line: text on the left, control on the right. */
-function Row({ title, description, children }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5">
-      <div className="min-w-0 flex-1 basis-60"><div className="text-sm font-medium text-slate-900">{title}</div>{description && <p className="text-sm text-slate-500">{description}</p>}</div>
-      {children}
-    </div>
-  );
-}
-const List = ({ children }) => <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">{children}</div>;
 
 export function AdminSettings({ notify, onPagesChanged }) {
   const [settings, setSettings] = useState(null);
@@ -77,16 +67,8 @@ export function AdminSettings({ notify, onPagesChanged }) {
     <div className="page-shell">
       <PageHeader icon={Settings} title="Settings" description="Manage page availability, access, and preferences." />
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <SectionCard flush title="Sections" description="Pick what to manage" className="lg:sticky lg:top-[calc(70px+var(--page-header-h,0px))]">
-          <nav aria-label="Settings sections" className="space-y-0.5 p-2">
-            {TABS.map(([key, label]) => { const Icon = TAB_ICONS[key]; return (
-              <Button key={key} variant="ghost" aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key)} className={cn("h-auto w-full justify-start gap-3 px-2.5 py-2 text-left font-normal", tab === key && "bg-sky-50 font-semibold text-brand hover:bg-sky-50")}>
-                <span className={cn("grid size-7 shrink-0 place-items-center rounded-full border", tab === key ? "border-brand text-brand" : "border-slate-200 text-slate-500")}><Icon size={14} /></span>{label}
-              </Button>
-            ); })}
-          </nav>
-        </SectionCard>
-        <SectionCard tinted title={title} description={hint} contentClassName="space-y-5 p-5 sm:p-6">
+        <SideNavCard title="Sections" description="Pick what to manage" value={tab} onChange={setTab} items={TABS.map(([value, label]) => ({ value, label, icon: TAB_ICONS[value] }))} />
+        <SectionCard title={title} description={hint} contentClassName="space-y-5 p-5 sm:p-6">
           {loading ? <p className="text-sm text-slate-500">Loading settings…</p> : <>
             {tab === "pages" && <>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -100,26 +82,26 @@ export function AdminSettings({ notify, onPagesChanged }) {
               {GROUPS.map((audience) => { const rows = (pages || []).filter((p) => p.audience === audience && p.key.toLowerCase().includes(query.trim().toLowerCase())); if (!rows.length) return null; return (
                 <section key={audience} aria-label={audience} className="space-y-2">
                   <h3 className="text-sm font-semibold text-slate-900">{audience}</h3>
-                  <List>{rows.map((p) => (
-                    <Row key={p.key} title={p.key} description={p.state !== "live" && p.updated_by ? `${p.description} Changed by ${p.updated_by}${p.updated_at ? `, ${fmtDateTime(p.updated_at)}` : ""}.` : p.description}>
+                  <SettingsList>{rows.map((p) => (
+                    <SettingsRow key={p.key} title={p.key} description={p.state !== "live" && p.updated_by ? `${p.description} Changed by ${p.updated_by}${p.updated_at ? `, ${fmtDateTime(p.updated_at)}` : ""}.` : p.description}>
                       <Select value={p.state} onValueChange={(v) => setState(p, v)} disabled={busy === p.key || busy === "all"}>
                         <SelectTrigger aria-label={`${p.key} availability`} className="w-52 cursor-pointer"><SelectValue /></SelectTrigger>
                         <SelectContent>{Object.entries(STATES).filter(([v]) => v !== "hidden" || p.hideable).map(([v, [label, dot]]) => <SelectItem key={v} value={v}><span className="inline-flex items-center gap-2"><span className={cn("size-2 rounded-full", dot)} />{label}</span></SelectItem>)}</SelectContent>
                       </Select>
-                    </Row>
-                  ))}</List>
+                    </SettingsRow>
+                  ))}</SettingsList>
                 </section>
               ); })}
             </>}
             {tab === "roles" && <RolePermissions notify={notify} />}
-            {tab === "portal" && settings && <List>
-              {[["Portal name", settings.portal_name], ["Default request status", settings.default_status], ["Maximum attachment size", `${settings.attachment_max_mb} MB`], ["Allowed attachment types", settings.attachment_types.join(", ")]].map(([k, v]) => <Row key={k} title={k}><span className="text-sm text-slate-600">{v}</span></Row>)}
-              <Row title="Available statuses"><div className="flex flex-wrap gap-1.5">{settings.statuses.map((x) => <Badge key={x}>{x}</Badge>)}</div></Row>
-            </List>}
-            {tab === "preferences" && <List>
-              <Row title="Attachment previews" description="Show uploaded screenshots inside the request dialog."><Switch aria-label="Attachment previews" checked={previewAttachments} onCheckedChange={(v) => { setPreviewAttachments(v); localStorage.setItem("srp_attachment_preview", String(v)); }} /></Row>
-              <Row title="Automatic refresh" description="Requests refresh every 15 seconds and notifications every 5 seconds."><Switch aria-label="Automatic refresh" checked={autoRefresh} onCheckedChange={(v) => { setAutoRefresh(v); localStorage.setItem("srp_auto_refresh", String(v)); }} /></Row>
-            </List>}
+            {tab === "portal" && settings && <SettingsList>
+              {[["Portal name", settings.portal_name], ["Default request status", settings.default_status], ["Maximum attachment size", `${settings.attachment_max_mb} MB`], ["Allowed attachment types", settings.attachment_types.join(", ")]].map(([k, v]) => <SettingsRow key={k} title={k}><span className="text-sm text-slate-600">{v}</span></SettingsRow>)}
+              <SettingsRow title="Available statuses"><div className="flex flex-wrap gap-1.5">{settings.statuses.map((x) => <Badge key={x}>{x}</Badge>)}</div></SettingsRow>
+            </SettingsList>}
+            {tab === "preferences" && <SettingsList>
+              <SettingsRow title="Attachment previews" description="Show uploaded screenshots inside the request dialog."><Switch aria-label="Attachment previews" checked={previewAttachments} onCheckedChange={(v) => { setPreviewAttachments(v); localStorage.setItem("srp_attachment_preview", String(v)); }} /></SettingsRow>
+              <SettingsRow title="Automatic refresh" description="Requests refresh every 15 seconds and notifications every 5 seconds."><Switch aria-label="Automatic refresh" checked={autoRefresh} onCheckedChange={(v) => { setAutoRefresh(v); localStorage.setItem("srp_auto_refresh", String(v)); }} /></SettingsRow>
+            </SettingsList>}
           </>}
         </SectionCard>
       </div>

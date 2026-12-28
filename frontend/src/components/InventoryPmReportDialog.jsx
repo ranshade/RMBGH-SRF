@@ -9,7 +9,7 @@ import { DialogBody, DialogSection, FOOTER_BAR, HEADER_BAR, SCROLL_DIALOG, Title
 import { SignaturePad } from "@/components/SignaturePad";
 import { api } from "@/lib/api";
 import { addDaysISO, todayISO } from "@/lib/borrow";
-import { IT_EMPLOYEES, getActingEmployee } from "@/lib/itEmployees";
+import { useItEmployees, getActingEmployee } from "@/lib/itEmployees";
 import { DEFAULT_CHECKLIST, CHECK_RESULTS } from "@/lib/pmReport";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +30,7 @@ export function InventoryPmReportDialog({ asset: a, onClose, onSaved }) {
   const [checks, setChecks] = useState(() => DEFAULT_CHECKLIST.map((item) => ({ item, result: "Pass", remarks: "" })));
   const [notes, setNotes] = useState("");
   const [by, setBy] = useState(getActingEmployee());
+  const itNames = useItEmployees();
   const [notedBy, setNotedBy] = useState("");
   const [bySig, setBySig] = useState(null);
   const [notedSig, setNotedSig] = useState(null);
@@ -117,7 +118,7 @@ export function InventoryPmReportDialog({ asset: a, onClose, onSaved }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-3">
                   <label className={label}>Serviced by <span className="font-normal text-slate-400">(IT technical personnel)</span>
-                    <Select value={by || undefined} onValueChange={setBy}><SelectTrigger aria-label="Serviced by"><SelectValue placeholder="Select your name" /></SelectTrigger><SelectContent>{IT_EMPLOYEES.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></label>
+                    <Select value={by || undefined} onValueChange={setBy}><SelectTrigger aria-label="Serviced by"><SelectValue placeholder="Select your name" /></SelectTrigger><SelectContent>{itNames.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select></label>
                   <SignaturePad label="Signature" onChange={setBySig} />
                 </div>
                 <div className="space-y-3">

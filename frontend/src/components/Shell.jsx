@@ -8,11 +8,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { isAdmin, isSuperAdmin, timeAgo } from "@/lib/format";
-import { IT_EMPLOYEES } from "@/lib/itEmployees";
+import { useItEmployees } from "@/lib/itEmployees";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const adminNavigation = [
   { label: "Dashboard", icon: Gauge },
+  { label: "New Request", icon: Plus },
+  { label: "Request History", icon: ClipboardList },
   { label: "Users", icon: Users },
   { label: "Service Requests", icon: ClipboardList },
   { label: "Resolved Requests", icon: CircleCheck },
@@ -20,6 +22,8 @@ const adminNavigation = [
   { label: "Reports & Analytics", icon: ChartNoAxesCombined },
   { label: "Borrow Requests", icon: ClipboardCheck, section: "Equipment borrowing" },
   { label: "Borrow Inventory", icon: Boxes },
+  { label: "Borrow Equipment", icon: PackageSearch },
+  { label: "My Borrows", icon: ArrowLeftRight },
   { label: "IT Inventory", icon: Package, section: "IT Department", children: [{ label: "Asset Management", icon: Boxes }, { label: "Preventive Maintenance", icon: CalendarCheck }] },
   { label: "PPMP", icon: ReceiptText },
   { label: "Item Requests", icon: PackageCheck },
@@ -103,7 +107,8 @@ function hideNav(items, hidden) {
   return out;
 }
 
-export function Shell({ user, activePage, hiddenPages = [], unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, actingAs = "", onActingAs, onChangePassword, onLogout, onNavigate, children }) {
+export function Shell({ user, activePage, hiddenPages = [], disabledPages = [], unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, actingAs = "", onActingAs, headerControl, onChangePassword, onLogout, onNavigate, children }) {
+  const itNames = useItEmployees(isSuperAdmin(user));
   const admin = isAdmin(user);
   const [open, setOpen] = useState(typeof window !== "undefined" && window.innerWidth >= 1024);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -117,12 +122,18 @@ export function Shell({ user, activePage, hiddenPages = [], unreadCount = 0, not
     : [];
   // Staff accounts can ask for new items for their own department too.
   const requestNav = admin && !isSuperAdmin(user) ? userNavigation.filter((item) => ["Request Items", "System Requests"].includes(item.label)).map((item, i) => (i === 0 ? { ...item, section: "Requests" } : item)) : [];
-  const merged = [...baseNav, ...requestNav, ...moduleNav];
+  // PPMP is opened from the button on Item Requests, so it is left out of the menu when that page is reachable.
+  const viaItemRequests = isSuperAdmin(user) || (perms["Item Requests"] && !hiddenPages.includes("Item Requests"));
+  const merged = [...baseNav, ...requestNav, ...moduleNav].filter((item) => !(item.label === "PPMP" && viaItemRequests))
+    // Resolved Requests is opened from a button on Service Requests.
+    .filter((item) => !(item.label === "Resolved Requests" && (isSuperAdmin(user) || ![...hiddenPages, ...disabledPages].includes("Service Requests"))))
+    // My Borrows is opened from a button on Borrow Equipment; it stays in the menu only if that page is closed to this user.
+    .filter((item) => !(item.label === "My Borrows" && (isSuperAdmin(user) || ![...hiddenPages, ...disabledPages].includes("Borrow Equipment"))));
   const nav = isSuperAdmin(user) || !hiddenPages.length ? merged : hideNav(merged, new Set(hiddenPages)); // the Super Admin always sees every page
 
   return <div className="min-h-screen bg-white text-neutral-900">
     <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-neutral-200 bg-neutral-50 transition-transform duration-200 ${open ? "translate-x-0" : "-translate-x-full"}`}>
-      <div className="flex flex-col items-center px-4 pb-4 pt-5"><Logo size={48} /><div className="mt-2 text-[15px] font-semibold tracking-wide">RMBGH</div><div className="text-xs text-neutral-500">IT Service Request</div></div>
+      <div className="flex flex-col items-center px-4 pb-4 pt-5"><Logo size={48} /><div className="mt-2 text-[15px] font-semibold tracking-wide">RMBGH</div><div className="text-xs text-neutral-500">Helpdesk System</div></div>
       <nav className="flex-1 overflow-y-auto border-t border-neutral-200 px-2 pt-3">{nav.map((item, index) => <React.Fragment key={item.label}>
         {item.section && <div className={`px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400 ${index ? "mt-4" : ""}`}>{item.section}</div>}
         {(() => { const go = (selected) => { setNotificationsOpen(false); onNavigate(selected); if (window.innerWidth < 1024) setOpen(false); }; return item.children ? <NavGroup item={item} activePage={activePage} onClick={go} /> : <NavItem item={item} active={activePage === item.label} onClick={go} />; })()}
@@ -141,14 +152,15 @@ export function Shell({ user, activePage, hiddenPages = [], unreadCount = 0, not
       <header className="sticky top-0 z-10 flex h-[58px] items-center justify-between border-b border-neutral-200 bg-white/95 px-4 backdrop-blur">
         <div className="flex items-center gap-3"><button onClick={() => setOpen((v) => !v)} aria-label="Toggle sidebar" className="rounded-md p-1.5 text-neutral-800 hover:bg-neutral-100"><PanelLeft size={18} /></button><div className="h-4 w-px bg-neutral-200" /><span className="text-sm font-semibold">{activePage || "Dashboard"}</span></div>
         <div className="flex items-center gap-2">
-          {isSuperAdmin(user) && onActingAs && (
+          {headerControl}
+          {!headerControl && isSuperAdmin(user) && onActingAs && (
             <Select value={actingAs || undefined} onValueChange={onActingAs}>
               <SelectTrigger aria-label="IT employee using this account" title="Pick your name so the report credits you"
                 className={cn("h-9 w-auto min-w-[190px] gap-2 rounded-lg text-xs font-medium shadow-none", actingAs ? "border-sky-200 bg-sky-50 text-sky-800" : "border-amber-300 bg-amber-50 text-amber-800")}>
                 <SelectValue placeholder="Select your name" />
               </SelectTrigger>
               <SelectContent align="end">
-                {IT_EMPLOYEES.map((n) => <SelectItem key={n} value={n} className="text-xs">{n}</SelectItem>)}
+                {itNames.map((n) => <SelectItem key={n} value={n} className="text-xs">{n}</SelectItem>)}
               </SelectContent>
             </Select>
           )}

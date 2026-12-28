@@ -1,3 +1,5 @@
+import { SearchInput } from "@/components/FilterBar";
+import { Table } from "@/components/ui/table";
 import React, { useMemo, useState } from "react";
 import { CheckCircle2, CircleAlert, Download, FileCheck2, Search, Timer, X, CalendarDays } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
@@ -58,7 +60,7 @@ export function ResolvedRequests({ reports, staff = [], canAssign = false, onAss
     <div className="page-shell">
       <PageHeader icon={CheckCircle2} title="Resolved Requests" description="Requests that IT has finished, with who assisted and how long it took"
         meta={<span className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">{resolved.length} resolved</span>}
-        action={<Button variant="primary" onClick={() => onGenerate(rows, `Resolved requests${anyFilter ? ` (filtered: ${rows.length} of ${resolved.length})` : ` (${rows.length})`}`)} className="h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm shadow-sky-600/15"><Download size={16} /> Generate Excel</Button>} />
+        action={<Button size="sm" variant="primary" onClick={() => onGenerate(rows, `Resolved requests${anyFilter ? ` (filtered: ${rows.length} of ${resolved.length})` : ` (${rows.length})`}`)}><Download size={16} /> Generate Excel</Button>} />
 
       <StatGrid cols={3} className="mt-5">
         <StatCard label="Total resolved" value={resolved.length} icon={CheckCircle2} tone="emerald" />
@@ -70,7 +72,7 @@ export function ResolvedRequests({ reports, staff = [], canAssign = false, onAss
       <SectionCard headerClassName="md:hidden" title="Find resolved requests" description="Search by ticket, request, reporter, IT staff, or the troubleshooting steps. Dates are the day it was resolved."
         action={<span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">{rows.length} results</span>}>
         <div className="grid gap-2.5 lg:grid-cols-[minmax(220px,1.6fr)_minmax(130px,.7fr)_minmax(160px,.8fr)_minmax(250px,1fr)]">
-          <label className="relative min-w-0"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={f.search} onChange={set("search")} aria-label="Search resolved requests" placeholder="Search ticket, request, reporter, steps…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />{f.search && <button type="button" onClick={() => setF({ ...f, search: "" })} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}</label>
+          <SearchInput className="min-w-0" value={f.search} onChange={(v) => (set("search"))({ target: { value: v } })} placeholder="Search ticket, request, reporter, steps…" aria-label="Search resolved requests" />
           <FilterSelect value={f.severity || "all"} onValueChange={pick("severity")} aria-label="Filter by priority" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All Priorities" }, ...SEVERITIES.map((s) => ({ value: s.value, label: s.value }))]} />
           <FilterSelect value={f.assisted || "all"} onValueChange={pick("assisted")} aria-label="Filter by IT staff" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All IT staff" }, { value: "none", label: "Not specified" }, ...staff.map((m) => ({ value: String(m.id), label: m.name }))]} />
           <div className={`flex h-11 min-w-0 items-center gap-2 rounded-xl border px-3 focus-within:bg-white focus-within:ring-4 ${rangeInvalid ? "border-rose-300 bg-rose-50/40 focus-within:border-rose-400 focus-within:ring-rose-50" : "border-slate-200 bg-slate-50/60 focus-within:border-sky-300 focus-within:ring-sky-50"}`}>
@@ -90,7 +92,7 @@ export function ResolvedRequests({ reports, staff = [], canAssign = false, onAss
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1080px] text-left text-sm">
+              <Table className="w-full min-w-[1080px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-neutral-200 bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500">
                     {["Ticket", "Request", "Reporter", "Priority", "Filed", "Resolved", "Time to resolve", "Steps", "Assisted by"].map((h) => <th key={h} className="px-5 py-3 font-semibold">{h}</th>)}
@@ -115,7 +117,7 @@ export function ResolvedRequests({ reports, staff = [], canAssign = false, onAss
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             {rows.length > limit && <div className="border-t border-slate-100 p-3 text-center"><Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE)}>Show more ({rows.length - limit} remaining)</Button></div>}
           </>

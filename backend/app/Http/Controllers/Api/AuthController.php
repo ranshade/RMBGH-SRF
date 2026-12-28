@@ -11,7 +11,7 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller {
-    private const FIELDS = ['id','name','username','role','department','must_change_password'];
+    private const FIELDS = ['id','name','username','role','team','department','must_change_password'];
 
     /**
      * End users sign in with a username only. Admins must also send their password.

@@ -7,6 +7,7 @@ use App\Models\ModulePermission;
 use App\Models\SystemRequest;
 use App\Models\SystemRequestFile;
 use App\Models\User;
+use App\Support\ItEmployees;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -68,15 +69,17 @@ class SystemRequestController extends Controller {
         $user = $request->user();
         $today = now('Asia/Manila')->format('d F Y');
         $old = $systemRequest->it ?? [];
-        $v['it']['evaluator'] = $user->name.', '.$today;
+        $name = ItEmployees::acting($request);
+        $v['it']['evaluator'] = $name.', '.$today;
+        $v['it']['evaluator_id'] = $name === $user->name ? $user->id : ItEmployees::account($name)?->id;
         // The approver is whichever account makes the decision; saving notes keeps the earlier name.
         if ($v['status'] !== $systemRequest->status) {
-            $v['it']['approver'] = in_array($v['status'], ['Approved', 'Deferred', 'Not recommended'], true) ? $user->name.', '.$v['status'].', '.$today : null;
+            $v['it']['approver'] = in_array($v['status'], ['Approved', 'Deferred', 'Not recommended'], true) ? $name.', '.$v['status'].', '.$today : null;
         } else {
             $v['it']['approver'] = $old['approver'] ?? null;
         }
         $systemRequest->update($v);
-        ActivityLog::record($request->user(), 'Reviewed a system request', $systemRequest->reference.' · '.$v['status']);
+        ActivityLog::record($request->user(), 'Reviewed a system request', $systemRequest->reference.' · '.$v['status'].' · '.$name);
         return response()->json(['data' => $this->shape($systemRequest, $request)]);
     }
 

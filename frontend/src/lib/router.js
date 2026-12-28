@@ -42,7 +42,7 @@ export function pageFromPath(pathname = window.location.pathname) {
 // Staff can also file and follow their own requests (for example Bio-Med staff sending a request to IT).
 const OWN_REQUEST_PAGES = ["New Request", "Request History", "Request Items", "System Requests"];
 const IT_ADMIN_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", ...OWN_REQUEST_PAGES];
-const SUPER_ADMIN_PAGES = ["Dashboard", "Users", "Service Requests", "Resolved Requests", "Unable to Complete", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", "Asset Management", "Preventive Maintenance", "PPMP", "Item Requests", ...OWN_REQUEST_PAGES, "Settings", "Activity Logs"];
+const SUPER_ADMIN_PAGES = ["Dashboard", "Users", "Service Requests", "Resolved Requests", "Unable to Complete", "Borrow Requests", "Borrow Inventory", "Reports & Analytics", "Asset Management", "Preventive Maintenance", "PPMP", "Item Requests", ...OWN_REQUEST_PAGES, "Borrow Equipment", "My Borrows", "Settings", "Activity Logs"];
 const BIOMED_PAGES = ["Dashboard", "Service Requests", "Resolved Requests", "Unable to Complete", "Reports & Analytics", "New Request", "Request History", "Request Items", "System Requests"];
 const EMPLOYEE_PAGES = ["Dashboard", "New Request", "Request History", "Request Items", "System Requests", "Borrow Equipment", "My Borrows"];
 

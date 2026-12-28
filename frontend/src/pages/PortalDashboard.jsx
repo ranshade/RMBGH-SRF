@@ -20,14 +20,14 @@ export function PortalDashboard({ user, reports, admin, onNavigate, onOpen, view
         {/* Faint hospital cross, echoing the cross in the RMBGH logo */}
         <svg aria-hidden viewBox="0 0 100 100" className="pointer-events-none absolute -right-8 -top-10 h-64 w-64 fill-white/[0.07]"><path d="M35 0h30v35h35v30H65v35H35V65H0V35h35z" /></svg>
         <CardContent className="relative p-6 sm:p-8">
-          <div className="text-xs font-semibold uppercase tracking-widest text-[#fdd803]">{admin ? `RMBGH · ${TEAMS[viewTeam].label}` : "RMBGH · IT Service Request"}</div>
+          <div className="text-xs font-semibold uppercase tracking-widest text-[#fdd803]">{admin ? `RMBGH · ${TEAMS[viewTeam]?.label || "All service teams"}` : "RMBGH · Helpdesk System"}</div>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Welcome, {firstName}!</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100">{admin ? "Monitor service requests, manage accounts, and review portal activity." : "Submit IT concerns, follow the status of your requests, and keep the conversation with IT in one place."}</p>
         </CardContent>
         <div aria-hidden className="relative flex h-1.5"><span className="flex-[3] bg-white/90" /><span className="flex-1 bg-[#fdd803]" /><span className="flex-1 bg-[#ed1b24]" /></div>
       </Card>
 
-      {admin ? <AdminDashboard user={user} reports={reports} isSuper={isSuperAdmin(user)} team={viewTeam} showBorrowing={isItTeam(user) && viewTeam === "it"} /> : (
+      {admin ? <AdminDashboard user={user} reports={reports} isSuper={isSuperAdmin(user)} team={viewTeam} showBorrowing={isItTeam(user) && viewTeam !== "biomed"} /> : (
         <>
       <StatGrid cols={3}>
         <StatCard label={admin ? "All requests" : "My requests"} value={total} icon={ClipboardList} tone="sky" />

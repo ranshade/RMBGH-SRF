@@ -1,5 +1,6 @@
+import { Button } from "@/components/ui/button";
 import React, { useEffect, useState } from "react";
-import { ArrowLeftRight, CheckCircle2, Clock3, PackageCheck, Truck } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, CheckCircle2, Clock3, PackageCheck, Truck } from "lucide-react";
 import { api } from "@/lib/api";
 import { BORROW_STATUSES, fmtDay, useLoad } from "@/lib/borrow";
 import { PageHeader } from "@/components/PageHeader";
@@ -12,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BorrowDetailDialog } from "@/components/BorrowDetailDialog";
 
-export function MyBorrows({ notify, focusRef, onFocusHandled }) {
+export function MyBorrows({ notify, focusRef, onFocusHandled, onBack }) {
   const { data: rows, setData, loading } = useLoad("/borrow/requests", notify);
   const [status, setStatus] = useState("all");
   const [openRef, setOpenRef] = useState(null);
@@ -35,7 +36,8 @@ export function MyBorrows({ notify, focusRef, onFocusHandled }) {
 
   return (
     <div className="page-shell">
-      <PageHeader eyebrow="RMBGH · Equipment" icon={ArrowLeftRight} title="My Borrows" description="Track the equipment you've requested, borrowed, or returned." />
+      <PageHeader eyebrow="RMBGH · Equipment" icon={ArrowLeftRight} title="My Borrows" description="Track the equipment you've requested, borrowed, or returned."
+        action={onBack && <Button size="sm" variant="outline" onClick={onBack}><ArrowLeft size={16} /> Borrow Equipment</Button>} />
 
       <StatGrid className="mt-6">
         <StatCard label="Pending approval" value={count("Pending")} icon={Clock3} tone="amber" />
@@ -47,8 +49,8 @@ export function MyBorrows({ notify, focusRef, onFocusHandled }) {
       <SectionCard flush className="mt-5" title="Borrow requests" description={`${filtered.length} of ${rows.length}`}
         action={<FilterSelect value={status} onValueChange={setStatus} aria-label="Filter by status" className="h-9 w-40 text-xs" options={[{ value: "all", label: "All statuses" }, ...BORROW_STATUSES.map((s) => ({ value: s, label: s })), { value: "Overdue", label: "Overdue" }]} />}>
         {filtered.length === 0
-          ? <EmptyState icon={ArrowLeftRight} title={loading ? "Loading…" : rows.length ? "No requests match this filter" : "You haven't borrowed anything yet"} description={loading || rows.length ? undefined : "Use Borrow Equipment in the sidebar to request an item."} />
-          : filtered.map((r) => <RequestListItem key={r.reference} onClick={() => setOpenRef(r.reference)} title={`${r.item.name} × ${r.quantity}`} subtitle={`${r.reference} · ${fmtDay(r.date_needed)} → ${fmtDay(r.expected_return_date)}`} status={r.status} extra={r.overdue ? <Badge>Overdue</Badge> : null} />)}
+          ? <EmptyState icon={ArrowLeftRight} title={loading ? "Loading…" : rows.length ? "No requests match this filter" : "You haven't borrowed anything yet"} description={loading || rows.length ? undefined : "Open Borrow Equipment to request an item."} />
+          : filtered.map((r) => <RequestListItem key={r.reference} onClick={() => setOpenRef(r.reference)} title={`${r.item.name} × ${r.quantity}`} subtitle={`${r.reference} · ${fmtDay(r.date_needed)} → ${fmtDay(r.expected_return_date)}`} status={r.status} note={r.status === "Rejected" && r.remarks ? `Reason for disapproval: ${r.remarks}` : undefined} extra={r.overdue ? <Badge>Overdue</Badge> : null} />)}
       </SectionCard>
 
       {current && <BorrowDetailDialog request={current} onClose={() => setOpenRef(null)} onCancel={cancel} />}

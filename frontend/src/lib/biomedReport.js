@@ -28,7 +28,7 @@ const hm = (days, hours, minutes) => `${days}days${hours}hours${minutes}minutes`
 /** Builds the workbook. `ExcelJS` is passed in so this also runs in Node for testing; images are { seal, logo } base64 PNG strings. */
 export function buildBiomedWorkbook(ExcelJS, { reports, year, month, preparedBy, preparedByTitle, approvedBy, approvedByTitle, images = {} }) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "RMBGH IT Service Request";
+  wb.creator = "RMBGH Helpdesk System";
   const ws = wb.addWorksheet("Sheet1", { views: [{ state: "frozen", ySplit: 12, showGridLines: true }], pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   COLUMNS.forEach(([, w], i) => { ws.getColumn(i + 1).width = w; });
   const last = COLUMNS.length; // U

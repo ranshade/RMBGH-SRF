@@ -36,6 +36,12 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
     Route::post('/reports/{serviceRequest:ticket_number}/messages',[ServiceRequestController::class,'addMessage'])->middleware('throttle:60,1');
     Route::post('/reports/{serviceRequest:ticket_number}/resolve',[ServiceRequestController::class,'resolve']);
 
+    // IT Admin names for the dropdowns.
+    Route::get('/it-employees', function (\Illuminate\Http\Request $request) {
+        abort_unless(in_array($request->user()->role, ['it_admin', 'it_super_admin'], true), 403);
+        return response()->json(['data' => \App\Support\ItEmployees::names()]);
+    });
+
     // Requests for new items (any signed-in user); the IT side reviews them under /admin/item-requests.
     Route::get('/item-requests/options',[ItemRequestController::class,'options']);
     Route::get('/item-requests',[ItemRequestController::class,'mine']);
@@ -44,6 +50,7 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
 
     // System Request Management (BRD form).
     Route::get('/system-requests',[SystemRequestController::class,'index']);
+    Route::get('/system-requests/people',[SystemRequestController::class,'people']);
     Route::post('/system-requests',[SystemRequestController::class,'store'])->middleware('throttle:20,1');
     Route::put('/system-requests/{systemRequest}',[SystemRequestController::class,'update']);
 

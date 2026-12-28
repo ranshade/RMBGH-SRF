@@ -1,3 +1,4 @@
+import { Table } from "@/components/ui/table";
 import React, { useMemo, useState } from "react";
 import { CheckCircle2, ChartNoAxesCombined, ClipboardList, Download, FileCheck2, Hourglass, ShieldCheck, Target, Timer, Zap } from "lucide-react";
 import { PieCard, StackedBarCard, TrendAreaCard } from "@/components/StatsCharts";
@@ -53,7 +54,7 @@ export function AdminAnalytics({ reports, onGenerate }) {
   return (
     <div className="page-shell">
       <PageHeader icon={ChartNoAxesCombined} title="Reports & Analytics" description="Request volume, resolution speed, and where requests are coming from."
-        action={<Button variant="primary" onClick={() => onGenerate(data.rows, `Requests created in the ${RANGE_LABELS[range].toLowerCase()}`)} className="h-10 gap-2 rounded-xl px-4 font-semibold shadow-sm"><Download size={15} /> Export Excel</Button>} />
+        action={<Button size="sm" variant="primary" onClick={() => onGenerate(data.rows, `Requests created in the ${RANGE_LABELS[range].toLowerCase()}`)}><Download size={15} /> Export Excel</Button>} />
 
       <StatGrid className="mt-6">
         <StatCard label={`New requests · ${RANGE_LABELS[range].toLowerCase()}`} value={data.created} icon={ClipboardList} tone="sky" />
@@ -81,7 +82,7 @@ export function AdminAnalytics({ reports, onGenerate }) {
         footer={<p className="text-[11px] leading-5 text-slate-500"><b className="font-semibold text-slate-600">Targets (first response / resolved within):</b> {Object.entries(SLA_TARGETS).map(([name, t]) => `${name} ${fmtTarget(t.respond)} / ${fmtTarget(t.resolve)}`).join(" · ")}. Green ≥ {Math.round(RATE_GOOD * 100)}%, amber ≥ {Math.round(RATE_WARN * 100)}%.</p>}>
         {data.kpi.byStaff.length === 0 ? <EmptyState title="No requests in this period" /> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <Table className="w-full min-w-[900px] text-left text-sm">
               <thead><tr className="border-b border-slate-100 bg-slate-50/80 text-[10px] uppercase tracking-[0.1em] text-slate-500">{["IT staff", "Requests", "Resolved", "Open", "Resolution rate", "Avg. first response", "Resolved within SLA", "Avg. resolution", "Documented", "Open past target"].map((h, i) => <th key={h} className={`px-4 py-3 font-semibold ${i ? "text-center" : ""}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {[...data.kpi.byStaff, { ...data.kpi.team, key: "team", name: "Team total" }].map((k) => (
@@ -99,7 +100,7 @@ export function AdminAnalytics({ reports, onGenerate }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </SectionCard>

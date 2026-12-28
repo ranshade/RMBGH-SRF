@@ -34,7 +34,7 @@ const statusText = (tone) => (tone === "good" ? "Met" : tone === "warn" ? "Watch
 /** Builds the workbook. `ExcelJS` is injected so this stays testable. */
 export function buildKpiWorkbook(ExcelJS, { rows, title, periodLabel, generatedAt = new Date(), now = new Date() }) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "RMBGH IT Service Request Portal"; wb.created = generatedAt;
+  wb.creator = "RMBGH Helpdesk System"; wb.created = generatedAt;
   const { team, byStaff } = computeKpis(rows, now);
   const sub = `Rosario Maclang Bautista General Hospital · ${periodLabel} · Generated ${generatedAt.toLocaleString("en-PH")} · ${rows.length} request(s)`;
 

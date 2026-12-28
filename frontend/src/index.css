@@ -45,3 +45,9 @@ button { cursor: pointer; }
   --chart-5: #f43f5e; /* rose */
   --chart-6: #94a3b8; /* slate */
 }
+
+/* Shared table look (components/ui/table.jsx). Unlayered so it wins over per-page utilities. */
+.ui-table thead th { background: #fff; color: #64748b; font-size: 0.8125rem; font-weight: 500; letter-spacing: normal; text-transform: none; border-bottom: 1px solid #e2e8f0; }
+.ui-table tbody tr { border-bottom: 1px solid #e2e8f0; }
+.ui-table tbody tr:last-child { border-bottom: 0; }
+.ui-table tbody tr:hover { background: #f8fafc; }

@@ -29,6 +29,10 @@ class ServiceRequestController extends Controller {
     /** Admin: every report, with filters. */
     public function index(Request $request) {
         $query = ServiceRequest::with(['messages','assignee','assistedBy','proofs']);
+        // Employees see their own requests; staff see their team's; the Super Admin sees every team.
+        $user = $request->user();
+        if ($user->role === 'it_admin') $query->where(fn($q) => $q->where('team', $user->team ?: 'it')->orWhere('reporter_id', $user->id));
+        elseif ($user->role !== 'it_super_admin') $query->where('reporter_id', $user->id);
         if ($request->filled('status')) $query->where('status',$request->input('status'));
         if ($request->filled('severity')) $query->where('severity',$request->input('severity'));
         if ($request->filled('from')) $query->whereDate('created_at','>=',$request->input('from'));
@@ -42,7 +46,7 @@ class ServiceRequestController extends Controller {
 
     public function store(Request $request) {
         $data = $request->validate([
-            'team'=>['sometimes',Rule::in(['it','biomed'])],
+            'team'=>['sometimes',Rule::in(\App\Support\Teams::keys())],
             'category'=>['exclude_if:team,biomed','required',Rule::in(self::CATEGORIES)],
             'description'=>['required','string','max:10000'],
             'severity'=>['required',Rule::in(self::SEVERITIES)],
@@ -56,6 +60,7 @@ class ServiceRequestController extends Controller {
             while (ServiceRequest::where('ticket_number',$number)->exists());
             $report = ServiceRequest::create([
                 'ticket_number'=>$number,
+                'team'=>$data['team'] ?? 'it',
                 'reporter_id'=>$user->id,
                 'requester_name'=>$user->name,
                 'department'=>$user->department ?: 'Unassigned',
@@ -90,6 +95,7 @@ class ServiceRequestController extends Controller {
             'caption'=>['nullable','string','max:200'],
         ]);
         $staff = $request->user();
+        abort_unless($this->handles($staff, $serviceRequest), 403, 'This request belongs to another team.');
         DB::transaction(function() use ($request,$serviceRequest,$staff,$data) {
             // Lock the request so parallel uploads can't go past the limit.
             ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->first();
@@ -141,7 +147,7 @@ class ServiceRequestController extends Controller {
             'status'=>['sometimes','required',Rule::in(self::STATUSES)],
             'troubleshooting_steps'=>['sometimes','nullable','string','max:5000'],
             'assisted_by'=>['sometimes','nullable','integer'],
-            'assisted_by_name'=>['sometimes','nullable',Rule::in(ItEmployees::NAMES)],
+            'assisted_by_name'=>['sometimes','nullable',Rule::in(ItEmployees::names())],
             'unable_reason'=>['sometimes','nullable','string','max:1000'],
         ]);
         if (!$data) return response()->json(['message'=>'Nothing to update.'],422);
@@ -166,7 +172,8 @@ class ServiceRequestController extends Controller {
         } elseif (array_key_exists('unable_reason',$data) && $serviceRequest->status==='Unable to complete') { $update['unable_reason']=$reason; }
         if (array_key_exists('troubleshooting_steps',$data)) $update['troubleshooting_steps']=$data['troubleshooting_steps'];
         if (array_key_exists('assisted_by_name',$data)) {
-            $update['assisted_by']=null; $update['assisted_by_name']=$data['assisted_by_name'];
+            $picked=$data['assisted_by_name'];
+            $update['assisted_by']=$picked ? ItEmployees::account($picked)?->id : null; $update['assisted_by_name']=$picked;
         } elseif (array_key_exists('assisted_by',$data)) {
             if ($data['assisted_by'] === null) { $update['assisted_by']=null; $update['assisted_by_name']=null; }
             else {
@@ -177,6 +184,9 @@ class ServiceRequestController extends Controller {
         } elseif ($staff->role === 'it_admin' && !$serviceRequest->assisted_by) {
             // A regular IT Admin working on a ticket is the one assisting. (Super Admin is a shared account, so it picks a name instead.)
             $update['assisted_by']=$staff->id; $update['assisted_by_name']=$staff->name;
+        } elseif ($staff->role === 'it_super_admin' && !$serviceRequest->assisted_by_name && in_array($picked = $this->actingName($request), ItEmployees::names(), true)) {
+            // Shared account: credit whoever is picked in the header.
+            $update['assisted_by']=ItEmployees::account($picked)?->id; $update['assisted_by_name']=$picked;
         }
         $serviceRequest->update($update);
 
@@ -238,14 +248,15 @@ class ServiceRequestController extends Controller {
 
     private function authorizeAccess(Request $request, ServiceRequest $report): void {
         $user = $request->user();
-        abort_unless(in_array($user->role, ['it_admin','it_super_admin'], true) || $report->reporter_id === $user->id, 403, 'You cannot access this report.');
+        abort_unless($this->handles($user, $report) || $report->reporter_id === $user->id, 403, 'You cannot access this report.');
+    }
+
+    private function handles(User $user, ServiceRequest $report): bool {
+        return $user->role === 'it_super_admin' || ($user->role === 'it_admin' && ($user->team ?: 'it') === ($report->team ?: 'it'));
     }
 
     private function actingName(Request $request): string {
-        $user = $request->user();
-        $picked = $request->header('X-IT-Employee');
-        // The Super Admin account is shared, so credit the employee picked in the header.
-        return $user->role === 'it_super_admin' && in_array($picked, ItEmployees::NAMES, true) ? $picked : $user->name;
+        return ItEmployees::acting($request);
     }
 
     private function initials(string $name): string {
@@ -260,9 +271,9 @@ class ServiceRequestController extends Controller {
         // The IT staff member the requester is talking to: whoever replied last, otherwise the assignee.
         $lastIt = $t->messages->whereIn('sender_role',['it_admin','it_super_admin'])->last();
         return [
-            'id'=>$t->id,'ticket_number'=>$t->ticket_number,'title'=>$t->title,'description'=>$t->description,
+            'id'=>$t->id,'ticket_number'=>$t->ticket_number,'team'=>$t->team ?: 'it','title'=>$t->title,'description'=>$t->description,
             'category'=>$t->category,'severity'=>$t->severity,'status'=>$t->status,'unable_reason'=>$t->unable_reason,'unable_at'=>$t->unable_at?->toIso8601String(),
-            'reporter'=>$t->requester_name,'department'=>$t->department,'assignee'=>$assignee,'chat_partner'=>$lastIt?->sender_name ?? $assignee,
+            'reporter_id'=>$t->reporter_id,'reporter'=>$t->requester_name,'department'=>$t->department,'assignee'=>$assignee,'chat_partner'=>$lastIt?->sender_name ?? $assignee,
             'troubleshooting_steps'=>$t->troubleshooting_steps,'assisted_by_id'=>$t->assisted_by,'assisted_by'=>$t->assistedBy?->name ?? $t->assisted_by_name,
             'screenshot_url'=>$t->screenshot_image_id ? '/reports/'.rawurlencode($t->ticket_number).'/attachment' : null,
             'proofs'=>$t->proofs->map(fn($p)=>[

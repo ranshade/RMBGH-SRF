@@ -23,7 +23,10 @@ class PortalNotification extends Model {
 
     /** Notify every active IT Admin / Super Admin, except the person who caused the event. */
     public static function toItStaff(ServiceRequest|BorrowRequest $subject, string $type, string $title, ?string $body = null, ?int $exceptUserId = null): void {
-        User::whereIn('role', ['it_admin','it_super_admin'])->where('is_active', true)
+        // The Super Admin hears everything; staff only what was sent to their team (borrowing belongs to IT).
+        $team = $subject instanceof ServiceRequest ? ($subject->team ?: 'it') : 'it';
+        User::where('is_active', true)
+            ->where(fn($q) => $q->where('role', 'it_super_admin')->orWhere(fn($w) => $w->where('role', 'it_admin')->where('team', $team)))
             ->when($exceptUserId, fn($q) => $q->where('id', '!=', $exceptUserId))
             ->pluck('id')->each(fn($id) => static::toUser($id, $subject, $type, $title, $body));
     }
