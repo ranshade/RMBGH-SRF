@@ -131,14 +131,14 @@ class PpmpController extends Controller {
         $ids = $item->item_request_ids ?? [];
         if (!$ids) return;
         $status = match ($item->procurement_status) { 'Delivered' => 'Fulfilled', 'Cancelled' => 'Approved', default => 'In PPMP' };
-        ItemRequest::whereIn('id', $ids)->whereIn('status', ['Approved', 'In PPMP', 'Fulfilled'])->update(['status' => $status, 'ppmp_item_id' => $status === 'Approved' ? null : $item->id]);
+        ItemRequest::whereIn('id', $ids)->whereIn('status', ['Approved', 'In PPMP', 'Fulfilled'])->get()->each->update(['status' => $status, 'ppmp_item_id' => $status === 'Approved' ? null : $item->id]);
     }
 
     public function destroyItem(Request $request, PpmpItem $ppmpItem) {
         $plan = $ppmpItem->plan;
         abort_if($plan->locked(), 422, 'This PPMP is approved. Reopen it to remove items.');
         $name = $ppmpItem->item_name;
-        ItemRequest::where('ppmp_item_id', $ppmpItem->id)->whereIn('status', ['In PPMP', 'Fulfilled'])->update(['status' => 'Approved', 'ppmp_item_id' => null]); // the requests are waiting again
+        ItemRequest::where('ppmp_item_id', $ppmpItem->id)->whereIn('status', ['In PPMP', 'Fulfilled'])->get()->each->update(['status' => 'Approved', 'ppmp_item_id' => null]); // the requests are waiting again
         $ppmpItem->delete();
         ActivityLog::record($request->user(), 'Removed a PPMP item', 'FY '.$plan->fiscal_year.' · '.$name);
         return response()->json(['message' => 'Item removed.']);

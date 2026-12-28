@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\ItemRequestController;
 use App\Http\Controllers\Api\SystemRequestController;
 use App\Http\Controllers\Api\PageSettingsController;
 use App\Http\Controllers\Api\PermissionController;
+use App\Http\Controllers\Api\NavCountController;
+use App\Http\Middleware\AuditStaffChanges;
 use App\Http\Middleware\EnsureItAdmin;
 use App\Http\Middleware\EnsureModuleAccess;
 use App\Http\Middleware\EnsurePasswordChanged;
@@ -19,7 +21,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login',[AuthController::class,'login'])->middleware('throttle:15,1');
 Route::post('/register',[AuthController::class,'register'])->middleware('throttle:10,1');
 
-Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(function(){
+Route::middleware(['auth:sanctum', EnsurePasswordChanged::class, AuditStaffChanges::class])->group(function(){
     Route::get('/me',[AuthController::class,'me']);
     Route::post('/logout',[AuthController::class,'logout']);
     Route::post('/change-password',[AuthController::class,'changePassword'])->middleware('throttle:10,1');
@@ -71,6 +73,7 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class])->group(functio
         Route::post('/reports/{serviceRequest:ticket_number}/proofs',[ServiceRequestController::class,'storeProof'])->middleware('throttle:30,1');
         Route::delete('/reports/{serviceRequest:ticket_number}/proofs/{proof}',[ServiceRequestController::class,'destroyProof']);
         Route::patch('/system-requests/{systemRequest}',[SystemRequestController::class,'review']);
+        Route::get('/nav-counts',NavCountController::class);
         Route::get('/staff',[ServiceRequestController::class,'staff']);
         Route::get('/borrow/requests',[BorrowController::class,'index']);
         Route::patch('/borrow/requests/{borrowRequest:reference}',[BorrowController::class,'transition']);

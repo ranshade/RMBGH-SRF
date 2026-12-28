@@ -85,7 +85,7 @@ export function SrmReview({ record, canReview, notify, onClose }) {
     </div>
 
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className={`${SCROLL_DIALOG} max-w-3xl`}>
+      <DialogContent className={`${SCROLL_DIALOG} max-w-5xl`}>
         <DialogHeader className={HEADER_BAR}>
           <div className="flex items-center gap-3"><TitleTile icon={ClipboardCheck} /><div>
             <DialogTitle>IT review</DialogTitle>

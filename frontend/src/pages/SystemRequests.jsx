@@ -1,7 +1,7 @@
 import { RowActions } from "@/components/RowActions";
 import { Table } from "@/components/ui/table";
 import React, { useCallback, useEffect, useState } from "react";
-import { Eye, ClipboardCheck, MessageSquareText, Check, ChevronLeft, ChevronRight, CircleCheck, Clock3, FileText, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
+import { Eye, ClipboardCheck, MessageSquareText, Check, ChevronLeft, ChevronRight, CircleCheck, Clock3, FileText, FilePen, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
 import { api, apiBlob } from "@/lib/api";
 import { SECTIONS, IT_SECTION } from "@/lib/srmForm";
 import { printSrm } from "@/lib/srmPrint";
@@ -10,6 +10,8 @@ import { SrmAttachments, FILE_TYPES } from "@/components/SrmAttachments";
 import { Field, STATUSES, STATUS_STYLE, filled } from "@/components/SrmFields";
 import { SrmRemarksDialog, sectionRemarks } from "@/components/SrmRemarksDialog";
 import { SrmReview } from "@/components/SrmReview";
+import { hasAnswers, loadDrafts, newDraftId, removeDraft, saveDraft } from "@/lib/srmDrafts";
+import { SrmDraftsDialog } from "@/components/SrmDraftsDialog";
 import { FilterBar } from "@/components/FilterBar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FOOTER_BAR, HEADER_BAR, SCROLL_DIALOG, TitleTile } from "@/components/DialogParts";
@@ -23,12 +25,12 @@ import { Button } from "@/components/ui/button";
 
 const missingIn = (x, data) => x.fields.filter((f) => f.required && (f.type === "checks" ? (data[f.k]?.length || 0) < f.options.length : !filled(data[f.k])));
 
-function BrdForm({ record, user, reviewer, notify, onClose }) {
-  const draftKey = `srm_draft_${user.id}`;
+function BrdForm({ record, draft, user, reviewer, notify, onClose }) {
+  const [draftId] = useState(() => draft?.id || newDraftId());
   const [data, setData] = useState(() => {
     if (record) return record.data;
     const fresh = { version: "1.0", date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }), prepared_by: user.name, sign_prepared: user.name };
-    try { return { ...fresh, ...JSON.parse(localStorage.getItem(draftKey)), prepared_by: user.name, sign_prepared: user.name }; } catch { return fresh; }
+    return { ...fresh, ...draft?.data, prepared_by: user.name, sign_prepared: user.name };
   });
   const it = record?.it || {};
   const [step, setStep] = useState(0);
@@ -51,7 +53,7 @@ function BrdForm({ record, user, reviewer, notify, onClose }) {
   const done = (x) => (x.id === "16" ? !missingIn(x, data).length : (x.id === "13" && files.length > 0) || (!missingIn(x, data).length && x.fields.some((f) => !["version", "date", "prepared_by", "sign_prepared"].includes(f.k) && filled(data[f.k]))));
   const count = SECTIONS.filter(done).length;
 
-  useEffect(() => { if (!record) try { localStorage.setItem(draftKey, JSON.stringify(data)); } catch { /* draft is optional */ } }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!record && data !== draft?.data) saveDraft(user.id, draftId, data); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upload = (id, file) => { const body = new FormData(); body.append("file", file); return api(`/system-requests/${id}/files`, { method: "POST", body }); };
 
@@ -84,7 +86,7 @@ function BrdForm({ record, user, reviewer, notify, onClose }) {
     setBusy(true);
     try {
       const res = await api(path, { method, body: JSON.stringify(body) });
-      if (!record) localStorage.removeItem(draftKey);
+      if (!record) removeDraft(user.id, draftId);
       const failed = [];
       for (const f of files.filter((x) => !x.saved)) { try { await upload(res.data.id, f.file); } catch { failed.push(f.name); } }
       if (failed.length) notify(`Request saved, but these files did not upload: ${failed.join(", ")}. Open the request to add them again.`, "error");
@@ -95,7 +97,7 @@ function BrdForm({ record, user, reviewer, notify, onClose }) {
   }
   const bodyRef = React.useRef(null);
   const go = (i) => { setStep(i); bodyRef.current?.scrollTo({ top: 0 }); };
-  const close = () => { if (files.some((f) => !f.saved) && !window.confirm("Close the form? Your answers are kept as a draft, but the chosen files are not.")) return; onClose(); };
+  const close = () => { if (files.some((f) => !f.saved) && !window.confirm(record ? "Close the form? The chosen files will not be kept." : "Close the form? Your answers are saved as a draft, but the chosen files are not.")) return; if (!record && hasAnswers(data)) notify("Saved to Drafts."); onClose(); };
   function submit() {
     setTried(true);
     const bad = sections.findIndex((x) => x.id !== "15" && missingIn(x, data).length);
@@ -108,7 +110,7 @@ function BrdForm({ record, user, reviewer, notify, onClose }) {
   const heading = (x) => (x.id === "details" ? x.title : `${x.id}. ${x.title}`);
 
   return <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
-    <DialogContent className={cn(SCROLL_DIALOG, "h-[92vh] w-[96vw] max-w-7xl")} onInteractOutside={(e) => e.preventDefault()}>
+    <DialogContent className={cn(SCROLL_DIALOG, "h-[92vh] w-[98vw] max-w-[100rem]")} onInteractOutside={(e) => e.preventDefault()}>
       <DialogHeader className={HEADER_BAR}>
         <div className="flex flex-wrap items-center gap-3">
           <TitleTile icon={FileText} />
@@ -123,7 +125,7 @@ function BrdForm({ record, user, reviewer, notify, onClose }) {
       </DialogHeader>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside className="flex max-h-44 shrink-0 flex-col border-b border-slate-100 bg-slate-50/60 lg:max-h-none lg:w-72 lg:border-b-0 lg:border-r">
+        <aside className="flex max-h-44 shrink-0 flex-col border-b border-slate-100 bg-slate-50/60 lg:max-h-none lg:w-64 lg:border-b-0 lg:border-r">
           <div className="px-4 pt-3 text-xs font-semibold text-slate-600">
             <div className="flex justify-between"><span>{count} of {SECTIONS.length} answered</span><span className="text-brand">{percent}%</span></div>
             <div className="mt-2 h-1.5 rounded-full bg-slate-200"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${percent}%` }} /></div>
@@ -165,7 +167,11 @@ export function SystemRequests({ user, reviewer, canReview, notify }) {
   const [tab, setTab] = useState("All");
   const [search, setSearch] = useState("");
   const [dept, setDept] = useState("All");
-  const close = () => { setOpen(undefined); load(); };
+  const [draft, setDraft] = useState(null); // draft na itinutuloy; null = blank form
+  const [drafts, setDrafts] = useState(() => loadDrafts(user.id));
+  const [showDrafts, setShowDrafts] = useState(false);
+  const newForm = (d = null) => { setDraft(d); setShowDrafts(false); setOpen(null); };
+  const close = () => { setOpen(undefined); setDraft(null); setDrafts(loadDrafts(user.id)); load(); };
   // Reviewers get a different screen; a requester's own returned request still opens as the editable form.
   if (reviewer && open && !open.asOwner) return <SrmReview record={open} canReview={canReview} notify={notify} onClose={close} />;
   const count = (...st) => (list || []).filter((x) => st.includes(x.status)).length;
@@ -173,7 +179,7 @@ export function SystemRequests({ user, reviewer, canReview, notify }) {
   const rows = (list || []).filter((x) => (tab === "All" || x.status === tab) && (dept === "All" || x.department === dept) && (!q || [x.reference, x.title, x.department].some((v) => (v || "").toLowerCase().includes(q))));
   return <div className="page-shell">
     <PageHeader icon={FileText} title="System Requests" description={reviewer ? "Review the system requests of departments." : "Ask IT for a new system, feature, or change for your department."}
-      action={<div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => printSrm()}><Printer size={16} /> Print blank form</Button><Button size="sm" onClick={() => setOpen(null)}><Plus size={16} /> New system request</Button></div>} />
+      action={<div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => printSrm()}><Printer size={16} /> Print blank form</Button><Button size="sm" variant="outline" onClick={() => setShowDrafts(true)}><FilePen size={16} /> Drafts{drafts.length > 0 && ` (${drafts.length})`}</Button><Button size="sm" onClick={() => newForm()}><Plus size={16} /> New system request</Button></div>} />
     <StatGrid cols={3} className="mt-5">
       <StatCard label="Waiting for review" value={count("Submitted", "Under review")} icon={Clock3} tone="amber" />
       <StatCard label="Returned" value={count("Returned")} icon={Undo2} tone="sky" />
@@ -194,6 +200,7 @@ export function SystemRequests({ user, reviewer, canReview, notify }) {
           </tr>)}</tbody>
         </Table></div>}
     </SectionCard>
-    {open !== undefined && <BrdForm record={open} user={user} reviewer={reviewer} notify={notify} onClose={close} />}
+    {showDrafts && <SrmDraftsDialog drafts={drafts} onOpen={newForm} onDelete={(id) => { removeDraft(user.id, id); setDrafts(loadDrafts(user.id)); }} onClose={() => setShowDrafts(false)} />}
+    {open !== undefined && <BrdForm record={open} draft={draft} user={user} reviewer={reviewer} notify={notify} onClose={close} />}
   </div>;
 }

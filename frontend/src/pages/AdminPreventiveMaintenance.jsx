@@ -1,3 +1,5 @@
+import { StickyBar } from "@/components/StickyBar";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { SearchInput } from "@/components/FilterBar";
 import { Table } from "@/components/ui/table";
 import React, { useMemo, useState } from "react";
@@ -45,23 +47,22 @@ export function AdminPreventiveMaintenance({ notify, canEdit = true, canEditAsse
     await refresh();
   }
   const liveAsset = (a) => assets.find((x) => x.id === a.id) || a;
-  const tabBtn = (id, text) => <button type="button" onClick={() => setTab(id)} aria-pressed={tab === id} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === id ? "bg-sky-50 text-sky-800 ring-1 ring-sky-200" : "text-slate-600 hover:bg-slate-100"}`}>{text}</button>;
 
   return (
     <div className="page-shell">
       <PageHeader icon={CalendarCheck} title="Preventive Maintenance" description="PM schedule of the IT Department's units and the digital Preventive Maintenance Report. Visible to Super Admin only."
         action={<div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" onClick={() => setDialog({ type: "export" })}><Download size={15} /> Generate report</Button>{canEdit && <Button size="sm" variant="primary" onClick={() => setDialog({ type: "pick" })}><Plus size={16} /> New PM report</Button>}</div>} />
 
-      <div className="mt-5 flex flex-wrap gap-2">{tabBtn("schedule", "Schedule")}{tabBtn("reports", `Reports${reports.length ? ` (${reports.length})` : ""}`)}</div>
+      <ToggleGroup aria-label="View" className="mt-5" value={tab} onValueChange={setTab} items={[{ value: "schedule", label: "Schedule" }, { value: "reports", label: `Reports${reports.length ? ` (${reports.length})` : ""}` }]} />
 
       {tab === "schedule" ? (
         <InventoryPmPanel assets={assets} counts={countsByUnit} onHistory={(a) => setDialog({ type: "history", asset: a })} onOpen={(a) => setDialog({ type: "unit", asset: a })}
           onLog={canEdit ? (list, onDone) => (list.length === 1 ? setDialog({ type: "report", asset: list[0] }) : setDialog({ type: "quick", assets: list, onDone })) : undefined} />
       ) : (
         <SectionCard flush className="mt-5" title="PM reports" description="Newest first. Open one to view or print it like the paper form.">
-          <div className="border-b border-slate-100 p-4">
-            <SearchInput className="max-w-xl" value={search} onChange={(v) => ((e) => { setSearch(e.target.value); setLimit(STEP); })({ target: { value: v } })} placeholder="Search reference no., department, unit, serviced by…" aria-label="Clear search" />
-          </div>
+          <StickyBar inCard className="border-b border-slate-100 p-4">
+            <SearchInput className="max-w-xl" value={search} onChange={(v) => ((e) => { setSearch(e.target.value); setLimit(STEP); })({ target: { value: v } })} placeholder="Search reference no., department, unit, serviced by…" />
+          </StickyBar>
           {shown.length === 0 ? <EmptyState icon={FileText} title={loading ? "Loading…" : reports.length ? "No reports match" : "No PM reports yet"} description={loading ? undefined : reports.length ? "Try a different search." : "Click New PM report to fill in the form for a unit."} className="py-14" /> : (
             <>
               <div className="overflow-x-auto">

@@ -21,7 +21,7 @@ export function ActivityLogs({ notify }) {
   useEffect(() => setLimit(PAGE), [query, kind, person]);
 
   const q = query.trim().toLowerCase();
-  const filtered = items.filter((x) => (kind === "all" || kindOf(x.action).value === kind) && (person === "all" || x.user_name === person) && `${x.user_name} ${x.action} ${x.subject || ""}`.toLowerCase().includes(q));
+  const filtered = items.filter((x) => (kind === "all" || kindOf(x.action).value === kind) && (person === "all" || x.user_name === person) && `${x.user_name} ${x.action} ${x.subject || ""} ${x.details ? JSON.stringify(x.details) : ""}`.toLowerCase().includes(q));
   const people = [...new Set(items.map((x) => x.user_name))].sort();
 
   return (

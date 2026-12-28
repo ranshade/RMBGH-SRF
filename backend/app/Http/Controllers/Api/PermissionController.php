@@ -31,7 +31,7 @@ class PermissionController extends Controller {
         ]);
         $user = User::findOrFail($data['user_id']);
         abort_if($user->role !== 'it_admin' || !$user->is_active, 422, 'Only active IT Admin accounts can be given access. The Super Admin already has full access.');
-        if ($data['level'] === 'none') ModulePermission::where('user_id', $user->id)->where('module', $data['module'])->delete();
+        if ($data['level'] === 'none') ModulePermission::where('user_id', $user->id)->where('module', $data['module'])->get()->each->delete();
         else ModulePermission::updateOrCreate(['user_id' => $user->id, 'module' => $data['module']], ['level' => $data['level'], 'granted_by' => $request->user()->name]);
         $label = ['none' => 'No access', 'view' => 'View only', 'edit' => 'Can edit'][$data['level']];
         ActivityLog::record($request->user(), 'Set '.$data['module'].' access to "'.$label.'"', $user->name);

@@ -1,3 +1,4 @@
+import { StickyBar } from "@/components/StickyBar";
 import React, { useEffect, useMemo, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { SearchInput } from "@/components/FilterBar";
@@ -41,7 +42,7 @@ export function RolePermissions({ notify }) {
   if (!data) return <p className="text-sm text-slate-500">Loading…</p>;
   return (
     <div className="space-y-4">
-      {data.users.length > 6 && <SearchInput className="max-w-xs" placeholder="Search accounts…" value={search} onChange={setSearch} />}
+      {data.users.length > 6 && <StickyBar inCard className="py-2"><SearchInput className="max-w-xs" placeholder="Search accounts…" value={search} onChange={setSearch} /></StickyBar>}
             <DataTable rowKey={(u) => u.id} rows={users} empty={data.users.length ? "No account matches your search." : "No IT Admin accounts yet."} minWidth={640} columns={[
         { key: "account", label: "Account", cell: (u) => <div className="flex items-center gap-3"><UserAvatar name={u.name} /><div><div className="font-medium text-slate-900">{u.name}</div><div className="text-xs text-slate-500">{[u.department, `@${u.username}`].filter(Boolean).join(" · ")}</div></div></div> },
         ...data.modules.map((m) => ({ key: m.key, label: m.key, cell: (u) => (

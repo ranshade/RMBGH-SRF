@@ -1,3 +1,5 @@
+import { StickyBar } from "@/components/StickyBar";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { RowActions } from "@/components/RowActions";
 import { SearchInput } from "@/components/FilterBar";
 import { Table } from "@/components/ui/table";
@@ -92,7 +94,6 @@ function PpmpWorkspace({ onBack, canEdit, plan, plans, notify, reloadPlans, onSe
   async function exportExcel() { try { await downloadPpmp(plan, items); } catch (e) { notify(e.message || "Could not generate the file.", "error"); } }
   const flow = async (patch, message) => { try { await patchPlan(patch, message); } catch (e) { notify(e.message, "error"); } };
 
-  const tabBtn = (id, text, badge) => <button type="button" onClick={() => setTab(id)} aria-pressed={tab === id} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === id ? "bg-sky-50 text-sky-800 ring-1 ring-sky-200" : "text-slate-600 hover:bg-slate-100"}`}>{text}{badge > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">{badge}</span>}</button>;
 
   return (
     <div className="page-shell">
@@ -128,15 +129,15 @@ function PpmpWorkspace({ onBack, canEdit, plan, plans, notify, reloadPlans, onSe
         {quarters.map((v, i) => <span key={i} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs"><b className="font-semibold">Q{i + 1}</b> <span className="tabular-nums">{peso(v)}</span></span>)}
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-2">{tabBtn("items", `Items (${items.length})`)}{tabBtn("suggestions", "Suggestions", suggestionCount)}</div>
+      <ToggleGroup aria-label="View" className="mt-5" value={tab} onValueChange={setTab} items={[{ value: "items", label: `Items (${items.length})` }, { value: "suggestions", label: <>Suggestions{suggestionCount > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">{suggestionCount}</span>}</> }]} />
 
       {tab === "suggestions" ? <PpmpSuggestions inventory={inventory} requests={requests} itemRequests={itemGroups} locked={locked || readOnly} readOnly={readOnly} loading={src.loading} onAdd={(draft) => setDialog({ type: "item", item: draft })} /> : (
         <SectionCard flush className="mt-5" title="PPMP items" description="Click an item to edit it. Change the progress right in the table as the purchase moves along.">
-          <div className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
+          <StickyBar inCard className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
             <SearchInput className="min-w-0" value={search} onChange={(v) => ((e) => setSearch(e.target.value))({ target: { value: v } })} placeholder="Search items, justification, ticket…" aria-label="Search PPMP items" />
             <FilterSelect value={cls || "all"} onValueChange={(v) => setCls(v === "all" ? "" : v)} aria-label="Filter by expense class" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All classes" }, ...EXPENSE_CLASSES.map((c) => ({ value: c, label: c }))]} />
             <FilterSelect value={status || "all"} onValueChange={(v) => setStatus(v === "all" ? "" : v)} aria-label="Filter by progress" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All progress" }, ...PROCUREMENT_STATUSES.map((s) => ({ value: s, label: s }))]} />
-          </div>
+          </StickyBar>
           {shown.length === 0 ? (
             <EmptyState icon={items.length ? FileText : Lightbulb} className="py-14" title={loading ? "Loading…" : items.length ? "No items match" : "No items yet"}
               description={loading ? undefined : items.length ? "Try a different search or filter." : suggestionCount ? `There are ${suggestionCount} suggestions from the inventory and service requests. Open the Suggestions tab, or add an item yourself.` : "Click Add item to start the plan."} />

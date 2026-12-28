@@ -159,7 +159,7 @@ class InventoryController extends Controller {
         $body = $request->validate(['department' => ['present','nullable','string','max:120']]);
         $name = isset($body['department']) ? trim($body['department']) : '';
         $query = $name === '' ? InventoryAsset::whereNull('department') : InventoryAsset::where('department', $name);
-        $count = DB::transaction(fn() => $query->delete());
+        $count = DB::transaction(fn() => $query->get()->each->delete()->count());
         if ($count > 0) ActivityLog::record($request->user(), 'Deleted IT inventory department', ($name !== '' ? $name : 'No department').' ('.$count.' record(s))');
         return response()->json(['deleted' => $count]);
     }

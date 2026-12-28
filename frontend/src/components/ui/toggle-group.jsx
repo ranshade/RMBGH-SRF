@@ -2,7 +2,7 @@ import React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * shadcn-style ToggleGroup (single choice, like a segmented control). items: [{ value, label, icon, disabled, title, activeClass }].
+ * Single choice, shown as shadcn-style shaded tabs. items: [{ value, label, icon, disabled, title, activeClass }].
  * Arrow keys move the choice. No extra dependency.
  */
 export function ToggleGroup({ value, onValueChange, items, disabled = false, className, "aria-label": ariaLabel }) {
@@ -18,15 +18,14 @@ export function ToggleGroup({ value, onValueChange, items, disabled = false, cla
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); move(i, -1); }
   };
   return (
-    <div role="radiogroup" aria-label={ariaLabel} data-slot="toggle-group" className={cn("inline-flex flex-wrap gap-2", className)}>
+    <div role="radiogroup" aria-label={ariaLabel} data-slot="toggle-group" className={cn("inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 [[role=dialog]_&]:flex-nowrap [[role=dialog]_&]:overflow-x-auto", className)}>
       {items.map((it, i) => {
         const on = it.value === value;
         return (
           <button key={it.value} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} data-state={on ? "on" : "off"} title={it.title} tabIndex={on || (i === 0 && !items.some((x) => x.value === value)) ? 0 : -1}
             disabled={disabled || it.disabled} onClick={() => onValueChange(it.value)} onKeyDown={(e) => onKeyDown(e, i)}
-            className={cn("inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold shadow-sm outline-none transition focus-visible:ring-[3px] focus-visible:ring-brand/25 disabled:cursor-not-allowed disabled:opacity-60",
-              on ? cn("border-brand bg-indigo-50 text-brand", it.activeClass) : "border-slate-300 bg-white text-slate-700 hover:border-brand hover:bg-indigo-50/60 hover:text-brand")}>
-            {!it.icon && <span aria-hidden="true" className={cn("h-3.5 w-3.5 shrink-0 rounded-full border-2 bg-white", on ? "border-[4px] border-current" : "border-slate-300")} />}
+            className={cn("inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium [[role=dialog]_&]:px-2.5 outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-brand/25 disabled:cursor-not-allowed disabled:opacity-60",
+              on ? cn("bg-white text-slate-900 shadow-sm", it.activeClass) : "text-slate-500 enabled:hover:text-slate-900")}>
             {it.icon}{it.label}
           </button>
         );

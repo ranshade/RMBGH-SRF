@@ -1,3 +1,4 @@
+import { StickyBar } from "@/components/StickyBar";
 import React, { useEffect, useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { api } from "@/lib/api";
@@ -55,10 +56,10 @@ export function AdminBorrowRequests({ notify, focusRef, onFocusHandled }) {
     <div className="page-shell">
       <PageHeader icon={ClipboardCheck} title="Borrow Requests" description="Approve, release, and receive back borrowed equipment." />
       <SectionCard flush className="mt-5">
-        <div className="space-y-3 border-b border-slate-100 p-4">
-          <ToggleGroup aria-label="Show requests" className="flex flex-wrap" value={tab} onValueChange={setTab} items={TABS.map((t) => ({ value: t.value, label: `${t.label} (${rows.filter(t.test).length})` }))} />
+        <StickyBar inCard className="space-y-3 border-b border-slate-100 p-4">
+          <ToggleGroup aria-label="Show requests" value={tab} onValueChange={setTab} items={TABS.map((t) => ({ value: t.value, label: `${t.label} (${rows.filter(t.test).length})` }))} />
           <SearchInput value={query} onChange={setQuery} placeholder="Search borrower, department, item, or reference…" />
-        </div>
+        </StickyBar>
         <div className="p-4"><DataTable columns={columns} rows={filtered} rowKey={(r) => r.reference} onRowClick={(r) => setOpenRef(r.reference)} empty={loading ? "Loading…" : "Nothing here right now."} /></div>
       </SectionCard>
 

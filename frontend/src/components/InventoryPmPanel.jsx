@@ -1,3 +1,4 @@
+import { StickyBar } from "@/components/StickyBar";
 import { RowActions } from "@/components/RowActions";
 import { SearchInput } from "@/components/FilterBar";
 import { Table } from "@/components/ui/table";
@@ -55,11 +56,11 @@ export function InventoryPmPanel({ assets, counts = {}, onBack, onOpen, onLog, o
           {onLog && chosen.length > 0 && <Button size="sm" onClick={() => onLog(chosen, () => setSelected(new Set()))} className="gap-1.5 rounded-lg"><CalendarCheck size={13} /> Log PM for {chosen.length} selected</Button>}
           {onBack && <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"><ArrowLeft size={13} /> Back to inventory</button>}
         </div>}>
-        <div className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
-          <SearchInput className="min-w-0" value={search} onChange={(v) => ((e) => reset(setSearch)(e.target.value))({ target: { value: v } })} placeholder="Search units…" aria-label="Clear search" />
+        <StickyBar inCard className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
+          <SearchInput className="min-w-0" value={search} onChange={(v) => ((e) => reset(setSearch)(e.target.value))({ target: { value: v } })} placeholder="Search units…" />
           <FilterSelect value={department || "all"} onValueChange={(v) => reset(setDepartment)(v === "all" ? "" : v)} aria-label="Filter by department" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All Departments" }, ...departments.map((d) => ({ value: d, label: d }))]} />
           <FilterSelect value={state} onValueChange={reset(setState)} aria-label="Filter by PM schedule" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={STATES.map(([v, l]) => ({ value: v, label: l }))} />
-        </div>
+        </StickyBar>
 
         {shown.length === 0 ? <EmptyState icon={CalendarCheck} title="No units match" description="Try a different search or schedule filter." className="py-14" /> : (
           <>

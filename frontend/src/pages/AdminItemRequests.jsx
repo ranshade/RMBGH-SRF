@@ -1,3 +1,4 @@
+import { StickyBar } from "@/components/StickyBar";
 import { SearchInput } from "@/components/FilterBar";
 import { Table } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -52,11 +53,11 @@ export function AdminItemRequests({ notify, canEdit = true, onOpenPpmp }) {
       </StatGrid>
 
       <SectionCard flush className="mt-5" title="All requests" description="Pending requests come first. Click one to review it.">
-        <div className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
+        <StickyBar inCard className="grid gap-2.5 border-b border-slate-100 p-4 lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(160px,.7fr))]">
           <SearchInput className="min-w-0" value={search} onChange={(v) => ((e) => { setSearch(e.target.value); setLimit(STEP); })({ target: { value: v } })} placeholder="Search reference, department, item, reason…" aria-label="Search item requests" />
           <FilterSelect value={status || "all"} onValueChange={(v) => { setStatus(v === "all" ? "" : v); setLimit(STEP); }} aria-label="Filter by status" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All statuses" }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
           <FilterSelect value={department || "all"} onValueChange={(v) => { setDepartment(v === "all" ? "" : v); setLimit(STEP); }} aria-label="Filter by department" className="h-11 rounded-xl border-slate-200 bg-white text-slate-700" options={[{ value: "all", label: "All departments" }, ...departments.map((d) => ({ value: d, label: d }))]} />
-        </div>
+        </StickyBar>
         {rows.length === 0 ? <EmptyState icon={PackageCheck} className="py-14" title={loading ? "Loading…" : requests.length ? "No requests match" : "No item requests yet"} description={loading ? undefined : requests.length ? "Try a different search or filter." : "When a department asks for a new item, it shows up here."} /> : (
           <>
             <div className="overflow-x-auto">

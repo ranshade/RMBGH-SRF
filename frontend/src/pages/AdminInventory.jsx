@@ -1,3 +1,4 @@
+import { SearchInput } from "@/components/FilterBar";
 import { RowActions } from "@/components/RowActions";
 import { Table } from "@/components/ui/table";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -173,7 +174,7 @@ export function AdminInventory({ notify, canEdit = true, canLogPm = true }) {
       <StickyBar>
       <SectionCard headerClassName="md:hidden" title={filters.category ? `Find in ${filters.category}` : "Find units"} description="Search by department, brand, property no., serial no., user, and more." action={<span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">{shown.length} results</span>}>
         <div className={`grid gap-2.5 ${filters.category ? "lg:grid-cols-[minmax(240px,1.6fr)_repeat(2,minmax(140px,.7fr))]" : "lg:grid-cols-[minmax(240px,1.6fr)_repeat(3,minmax(140px,.7fr))]"}`}>
-          <label className="relative min-w-0"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={filters.category ? `Search ${filters.category.toLowerCase()} units…` : "Search all units…"} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-10 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={14} /></button>}</label>
+          <SearchInput className="min-w-0" value={search} onChange={setSearch} placeholder={filters.category ? `Search ${filters.category.toLowerCase()} units…` : "Search all units…"} />
           {filterSelect("department", "department", "All Departments", assets.some((a) => !a.department) ? [...departments, NONE] : departments)}
           {!filters.category && filterSelect("category", "type", "All Types", types)}
           {filterSelect("status", "status", "All Statuses", ASSET_STATUSES)}

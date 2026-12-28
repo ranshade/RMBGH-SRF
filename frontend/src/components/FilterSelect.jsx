@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
+import { SearchInput } from "@/components/FilterBar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
@@ -38,10 +39,7 @@ export function FilterSelect({ value, onValueChange, options, className, placeho
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={6} className="w-[var(--radix-popover-trigger-width)] min-w-[12rem] overflow-hidden">
-        <div className="relative border-b border-slate-100">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} aria-label="Search options" placeholder="Search…" className="h-10 w-full bg-transparent pl-9 pr-3 text-sm text-slate-700 outline-none placeholder:text-slate-400" />
-        </div>
+        <SearchInput autoFocus value={query} onChange={setQuery} onKeyDown={onKeyDown} aria-label="Search options" className="border-b border-slate-100" inputClassName="h-10 rounded-none border-0 bg-transparent focus:bg-transparent focus:ring-0" />
         <ul role="listbox" aria-label={ariaLabel} className="max-h-60 overflow-y-auto p-1">
           {list.length === 0 ? <li className="px-3 py-4 text-center text-sm text-slate-400">No matches</li> : list.map((o, i) => (
             <li key={o.value} ref={i === active ? activeRef : null} role="option" aria-selected={o.value === value}>

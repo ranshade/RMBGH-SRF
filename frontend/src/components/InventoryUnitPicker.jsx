@@ -1,3 +1,4 @@
+import { SearchInput } from "@/components/FilterBar";
 import React, { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,7 +16,7 @@ export function InventoryUnitPicker({ assets, onPick, onClose }) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent aria-describedby="pick-desc" className="flex max-h-[85vh] max-w-lg flex-col gap-3">
         <DialogHeader><DialogTitle>New PM report</DialogTitle><DialogDescription id="pick-desc">Choose the unit that was serviced.</DialogDescription></DialogHeader>
-        <label className="relative block"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by department, brand, property no., serial no., user…" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-3 text-sm outline-none focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-50" /></label>
+        <SearchInput autoFocus value={q} onChange={setQ} placeholder="Search by department, brand, property no., serial no., user…" />
         <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {list.length === 0 ? <li className="px-4 py-6 text-center text-sm text-slate-400">No units match.</li> : list.map((a) => { const i = pmInfo(a); return (
             <li key={a.id}><button type="button" onClick={() => onPick(a)} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-sky-50/60">

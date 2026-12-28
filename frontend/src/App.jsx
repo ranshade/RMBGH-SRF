@@ -313,6 +313,16 @@ export default function App() {
     return () => clearInterval(t);
   }, [user?.id, loadPages]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Requests still waiting, shown as numbers in the sidebar. Refreshed on every page change and every 10 seconds.
+  const [pending, setPending] = useState({});
+  useEffect(() => {
+    if (!user || user.must_change_password || !isAdmin(user)) { setPending({}); return undefined; }
+    const load = () => api("/admin/nav-counts").then((r) => setPending(r.data || {})).catch(() => {});
+    load();
+    return backgroundInterval(load, 10000);
+  }, [user, activePage]);
+  const navCounts = admin ? { ...pending, "Service Requests": teamReports.filter((r) => r.status === "Open").length } : {};
+
   if (booting) return null;
   if (!user) return <><Login onSignIn={login} onRegister={register} onEnter={enter} /><Toast toast={toast} /></>;
   // Signed in with an admin-issued temporary password: nothing else is usable until a new password is set.
@@ -356,7 +366,7 @@ export default function App() {
   }
 
   return <>
-    <Shell headerControl={teamInHeader ? teamSelect : undefined} user={user} activePage={activePage} hiddenPages={hiddenPages} disabledPages={disabledPages} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} actingAs={actingAs} onActingAs={chooseActingAs} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate}>{content}</Shell>
+    <Shell headerControl={teamInHeader ? teamSelect : undefined} user={user} activePage={activePage} hiddenPages={hiddenPages} disabledPages={disabledPages} unreadCount={unreadCount} notifications={notifications} onBell={loadNotifications} onOpenNotification={openNotification} onMarkAllRead={markAllRead} soundEnabled={soundEnabled} soundBlocked={soundBlocked} onToggleSound={toggleSound} actingAs={actingAs} onActingAs={chooseActingAs} onChangePassword={() => setPasswordDialog(true)} onLogout={logout} onNavigate={navigate} navCounts={navCounts}>{content}</Shell>
     {passwordDialog && <ChangePasswordDialog onClose={() => setPasswordDialog(false)} onSubmit={changePassword} />}
     {newOff && <UnderDevelopmentDialog onClose={() => setNewOff(false)} />}
     {showNew && <NewReportModal user={user} onClose={() => setShowNew(false)} onSubmit={submitReport} />}

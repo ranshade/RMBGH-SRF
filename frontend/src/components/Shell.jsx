@@ -51,9 +51,18 @@ const statusStyle = (status) => ({
 }[status] || "bg-neutral-100 text-neutral-600 ring-neutral-200");
 const typeIcon = { new_request: FilePlus2, message: MessageSquare, status: RefreshCw, resolved: CircleCheck, borrow_new: Package, borrow_status: ArrowLeftRight, borrow_approved: CircleCheck, borrow_rejected: CircleX, borrow_released: Truck, borrow_returned: Undo2 };
 
-function NavItem({ item, active, onClick }) {
+/** Number of requests waiting, with a blinking dot, on the right side of a menu item. */
+function NavBadge({ count }) {
+  if (!count) return null;
+  return <span className="flex items-center gap-1.5" aria-label={`${count} pending`}>
+    <span aria-hidden="true" className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75 motion-reduce:hidden" /><span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" /></span>
+    <span aria-hidden="true" className="min-w-5 rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-bold leading-4 text-white tabular-nums">{count > 99 ? "99+" : count}</span>
+  </span>;
+}
+
+function NavItem({ item, active, count, onClick }) {
   const Icon = item.icon;
-  return <button onClick={() => onClick(item)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span>{active && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}</button>;
+  return <button onClick={() => onClick(item)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span><NavBadge count={count} />{active && !count && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}</button>;
 }
 
 /** "IT Inventory": a heading that opens its two pages. It stays open while one of them is the current page. */
@@ -107,7 +116,7 @@ function hideNav(items, hidden) {
   return out;
 }
 
-export function Shell({ user, activePage, hiddenPages = [], disabledPages = [], unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, actingAs = "", onActingAs, headerControl, onChangePassword, onLogout, onNavigate, children }) {
+export function Shell({ user, activePage, hiddenPages = [], disabledPages = [], unreadCount = 0, notifications = [], onBell, onOpenNotification, onMarkAllRead, soundEnabled = true, soundBlocked = false, onToggleSound, actingAs = "", onActingAs, headerControl, onChangePassword, onLogout, onNavigate, navCounts = {}, children }) {
   const itNames = useItEmployees(isSuperAdmin(user));
   const admin = isAdmin(user);
   const [open, setOpen] = useState(typeof window !== "undefined" && window.innerWidth >= 1024);
@@ -136,7 +145,7 @@ export function Shell({ user, activePage, hiddenPages = [], disabledPages = [], 
       <div className="flex flex-col items-center px-4 pb-4 pt-5"><Logo size={48} /><div className="mt-2 text-[15px] font-semibold tracking-wide">RMBGH</div><div className="text-xs text-neutral-500">Helpdesk System</div></div>
       <nav className="flex-1 overflow-y-auto border-t border-neutral-200 px-2 pt-3">{nav.map((item, index) => <React.Fragment key={item.label}>
         {item.section && <div className={`px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400 ${index ? "mt-4" : ""}`}>{item.section}</div>}
-        {(() => { const go = (selected) => { setNotificationsOpen(false); onNavigate(selected); if (window.innerWidth < 1024) setOpen(false); }; return item.children ? <NavGroup item={item} activePage={activePage} onClick={go} /> : <NavItem item={item} active={activePage === item.label} onClick={go} />; })()}
+        {(() => { const go = (selected) => { setNotificationsOpen(false); onNavigate(selected); if (window.innerWidth < 1024) setOpen(false); }; return item.children ? <NavGroup item={item} activePage={activePage} onClick={go} /> : <NavItem item={item} active={activePage === item.label} count={navCounts[item.label]} onClick={go} />; })()}
       </React.Fragment>)}</nav>
       <div className="relative flex items-center gap-3 border-t border-neutral-200 px-4 py-4">
         <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand/10 text-brand"><UserRound size={18} /></span>
@@ -150,7 +159,7 @@ export function Shell({ user, activePage, hiddenPages = [], disabledPages = [], 
     {open && <div className="fixed inset-0 z-20 bg-black/30 lg:hidden" onClick={() => setOpen(false)} />}
     <div className={`min-h-screen transition-[padding] duration-200 ${open ? "lg:pl-72" : ""}`}>
       <header className="sticky top-0 z-10 flex h-[58px] items-center justify-between border-b border-neutral-200 bg-white/95 px-4 backdrop-blur">
-        <div className="flex items-center gap-3"><button onClick={() => setOpen((v) => !v)} aria-label="Toggle sidebar" className="rounded-md p-1.5 text-neutral-800 hover:bg-neutral-100"><PanelLeft size={18} /></button><div className="h-4 w-px bg-neutral-200" /><span className="text-sm font-semibold">{activePage || "Dashboard"}</span></div>
+        <div className="flex items-center gap-3"><button onClick={() => setOpen((v) => !v)} aria-label="Toggle sidebar" className="relative rounded-md p-1.5 text-neutral-800 hover:bg-neutral-100"><PanelLeft size={18} />{!open && Object.values(navCounts).some(Boolean) && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-rose-500" />}</button><div className="h-4 w-px bg-neutral-200" /><span className="text-sm font-semibold">{activePage || "Dashboard"}</span></div>
         <div className="flex items-center gap-2">
           {headerControl}
           {!headerControl && isSuperAdmin(user) && onActingAs && (

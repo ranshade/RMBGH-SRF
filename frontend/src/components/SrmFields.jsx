@@ -29,7 +29,7 @@ export function Field({ f, value, onChange, disabled, name, error, suggestions }
   }
   if (f.type === "radio") {
     return <FormField id={name} label={f.label} required={f.required} error={error} hint={f.hint} className="col-span-full">
-      <ToggleGroup aria-label={f.label} className="flex w-fit max-w-full flex-wrap" disabled={disabled} value={value || ""} onValueChange={onChange} items={f.options.map((o) => ({ value: o, label: o, activeClass: "text-brand" }))} />
+      <ToggleGroup aria-label={f.label} disabled={disabled} value={value || ""} onValueChange={onChange} items={f.options.map((o) => ({ value: o, label: o }))} />
     </FormField>;
   }
   if (f.type === "checks") {

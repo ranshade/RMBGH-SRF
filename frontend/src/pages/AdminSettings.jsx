@@ -1,3 +1,4 @@
+import { StickyBar } from "@/components/StickyBar";
 import React, { useEffect, useState } from "react";
 import { Eye, KeyRound, LayoutGrid, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
@@ -71,13 +72,13 @@ export function AdminSettings({ notify, onPagesChanged }) {
         <SectionCard title={title} description={hint} contentClassName="space-y-5 p-5 sm:p-6">
           {loading ? <p className="text-sm text-slate-500">Loading settings…</p> : <>
             {tab === "pages" && <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <StickyBar inCard className="-my-2 flex flex-wrap items-center justify-between gap-2 py-2">
                 <SearchInput className="w-full max-w-xs" placeholder="Search pages…" value={query} onChange={setQuery} />
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => setPreview(true)}><Eye size={14} /> Preview message</Button>
                   {offCount > 0 && <Button size="sm" onClick={enableAll} disabled={busy === "all"}>{busy === "all" ? "Working…" : `Make all live (${offCount})`}</Button>}
                 </div>
-              </div>
+              </StickyBar>
               <p className="text-sm text-slate-500">“Under development” shows a notice. “Hidden” removes the page from the menu. You can always open every page.</p>
               {GROUPS.map((audience) => { const rows = (pages || []).filter((p) => p.audience === audience && p.key.toLowerCase().includes(query.trim().toLowerCase())); if (!rows.length) return null; return (
                 <section key={audience} aria-label={audience} className="space-y-2">

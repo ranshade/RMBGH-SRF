@@ -14,6 +14,31 @@ export const kindOf = (action) => ACTIVITY_KINDS.find((k) => k.match.test(action
 
 const dayLabel = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
 
+const words = (key) => key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const shown = (v) => (v === null || v === "" ? "—" : v);
+
+/** Old → new values of what was changed. details: [{ event, type, record, fields: { name: [old, new] } }] */
+function Changes({ details }) {
+  return (
+    <details className="mt-2 text-sm">
+      <summary className="cursor-pointer text-xs font-semibold text-brand">View changes</summary>
+      <div className="mt-2 space-y-3 rounded-lg border border-slate-200 p-3">
+        {details.map((d, i) => (
+          <div key={i}>
+            <div className="text-xs font-semibold text-slate-900">{d.type} “{d.record}” {d.event}</div>
+            <dl className="mt-1 space-y-0.5 text-xs">
+              {Object.entries(d.fields).map(([field, [from, to]]) => (
+                <div key={field} className="flex flex-wrap gap-x-2"><dt className="text-slate-500">{words(field)}:</dt>
+                  <dd className="break-all text-slate-700">{d.event === "updated" ? `${shown(from)} → ${shown(to)}` : shown(d.event === "created" ? to : from)}</dd></div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 /** People-first feed grouped by day. items must be newest first: { id, user_name, action, subject, created_at } */
 export function ActivityFeed({ items }) {
   const days = items.reduce((all, x) => {
@@ -37,6 +62,7 @@ export function ActivityFeed({ items }) {
                 <time className="ml-auto text-xs text-slate-400">{fmtTime(x.created_at)}</time>
               </div>
               {x.subject && <div className="mt-2 break-words rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">{x.subject}</div>}
+              {x.details?.length > 0 && <Changes details={x.details} />}
             </div>
           </li>
         ); })}

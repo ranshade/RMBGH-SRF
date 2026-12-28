@@ -51,7 +51,7 @@ class PageSettingsController extends Controller {
     }
 
     public function enableAll(Request $request) {
-        $count = PageSetting::where(fn($q) => $q->where('enabled', false)->orWhere('hidden', true))->update(['enabled' => true, 'hidden' => false, 'updated_by' => $request->user()->name]);
+        $count = PageSetting::where(fn($q) => $q->where('enabled', false)->orWhere('hidden', true))->get()->each->update(['enabled' => true, 'hidden' => false, 'updated_by' => $request->user()->name])->count();
         if ($count) ActivityLog::record($request->user(), 'Made every page live', $count.' page(s)');
         return $this->index();
     }
