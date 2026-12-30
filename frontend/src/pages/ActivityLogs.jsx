@@ -1,3 +1,4 @@
+import { compareByLastName } from "@/lib/names";
 import React, { useEffect, useState } from "react";
 import { History } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
@@ -22,7 +23,7 @@ export function ActivityLogs({ notify }) {
 
   const q = query.trim().toLowerCase();
   const filtered = items.filter((x) => (kind === "all" || kindOf(x.action).value === kind) && (person === "all" || x.user_name === person) && `${x.user_name} ${x.action} ${x.subject || ""} ${x.details ? JSON.stringify(x.details) : ""}`.toLowerCase().includes(q));
-  const people = [...new Set(items.map((x) => x.user_name))].sort();
+  const people = [...new Set(items.map((x) => x.user_name))].sort(compareByLastName);
 
   return (
     <div className="page-shell">

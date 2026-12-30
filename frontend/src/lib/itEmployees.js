@@ -1,3 +1,4 @@
+import { compareByLastName } from "@/lib/names";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
@@ -11,7 +12,7 @@ export function useItEmployees(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     api("/it-employees").then((r) => {
-      setNames(r.data);
+      setNames([...r.data].sort(compareByLastName));
       if (getActingEmployee() && !r.data.includes(getActingEmployee())) saveActingEmployee("");
     }).catch(() => {});
   }, [enabled]);

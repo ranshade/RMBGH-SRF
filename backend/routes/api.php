@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\SystemRequestController;
 use App\Http\Controllers\Api\PageSettingsController;
 use App\Http\Controllers\Api\PermissionController;
 use App\Http\Controllers\Api\NavCountController;
+use App\Http\Controllers\Api\PresenceController;
 use App\Http\Middleware\AuditStaffChanges;
 use App\Http\Middleware\EnsureItAdmin;
 use App\Http\Middleware\EnsureModuleAccess;
@@ -74,6 +75,7 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class, AuditStaffChang
         Route::delete('/reports/{serviceRequest:ticket_number}/proofs/{proof}',[ServiceRequestController::class,'destroyProof']);
         Route::patch('/system-requests/{systemRequest}',[SystemRequestController::class,'review']);
         Route::get('/nav-counts',NavCountController::class);
+        Route::post('/presence',[PresenceController::class,'ping']);
         Route::get('/staff',[ServiceRequestController::class,'staff']);
         Route::get('/borrow/requests',[BorrowController::class,'index']);
         Route::patch('/borrow/requests/{borrowRequest:reference}',[BorrowController::class,'transition']);
@@ -83,6 +85,7 @@ Route::middleware(['auth:sanctum', EnsurePasswordChanged::class, AuditStaffChang
         Route::delete('/borrow/items/{borrowItem}',[BorrowController::class,'deleteItem']);
     });
     Route::middleware([EnsureSuperAdmin::class])->prefix('admin')->group(function(){
+        Route::get('/presence',[PresenceController::class,'index']);
         Route::get('/users',[AdminController::class,'users']);
         Route::post('/users',[AdminController::class,'createUser'])->middleware('throttle:30,1');
         Route::patch('/users/{user}',[AdminController::class,'updateUser']);

@@ -323,6 +323,14 @@ export default function App() {
   }, [user, activePage]);
   const navCounts = admin ? { ...pending, "Service Requests": teamReports.filter((r) => r.status === "Open").length } : {};
 
+  // Tells the server this staff member is still signed in (shown to the Super Admin).
+  useEffect(() => {
+    if (!user || user.must_change_password || !isAdmin(user)) return undefined;
+    const ping = () => api("/admin/presence", { method: "POST" }).catch(() => {});
+    ping();
+    return backgroundInterval(ping, 30000);
+  }, [user?.id, user?.must_change_password]);
+
   if (booting) return null;
   if (!user) return <><Login onSignIn={login} onRegister={register} onEnter={enter} /><Toast toast={toast} /></>;
   // Signed in with an admin-issued temporary password: nothing else is usable until a new password is set.

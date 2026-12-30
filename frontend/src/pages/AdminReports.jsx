@@ -1,3 +1,4 @@
+import { compareByLastName } from "@/lib/names";
 import { SearchInput } from "@/components/FilterBar";
 import { Table } from "@/components/ui/table";
 import React from "react";
@@ -62,7 +63,7 @@ export function AdminReports({ reports, total, filters, setFilters, onOpen, onGe
                           <SelectTrigger aria-label={`IT who assisted ${r.ticket_number}`} className="h-8 w-52 text-xs"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="auto" className="text-xs">{`Auto · ${r.assisted_by || "not yet assigned"}`}</SelectItem>
-                            {[...new Set([...itNames, r.assisted_by_name].filter(Boolean))].map((n) => <SelectItem key={n} value={n} className="text-xs">{n}</SelectItem>)}
+                            {[...new Set([...itNames, r.assisted_by_name].filter(Boolean))].sort(compareByLastName).map((n) => <SelectItem key={n} value={n} className="text-xs">{n}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       </td>

@@ -4,6 +4,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
 use App\Models\ServiceRequestProof;
 use App\Models\StoredImage;
+use App\Support\FunctionalGroups;
 use App\Support\ItEmployees;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -31,7 +32,9 @@ class ServiceRequestController extends Controller {
         $query = ServiceRequest::with(['messages','assignee','assistedBy','proofs']);
         // Employees see their own requests; staff see their team's; the Super Admin sees every team.
         $user = $request->user();
-        if ($user->role === 'it_admin') $query->where(fn($q) => $q->where('team', $user->team ?: 'it')->orWhere('reporter_id', $user->id));
+        if ($user->role === 'it_admin') $query->where(fn($q) => $q->where('reporter_id', $user->id)->orWhere(fn($t) => $t->where('team', $user->team ?: 'it')
+            // With a functional group set, only that group's categories (plus work already theirs).
+            ->where(fn($g) => $g->whereNull('category')->orWhereNotIn('category', FunctionalGroups::hiddenCategories($user))->orWhere('assigned_to', $user->id)->orWhere('assisted_by', $user->id))));
         elseif ($user->role !== 'it_super_admin') $query->where('reporter_id', $user->id);
         if ($request->filled('status')) $query->where('status',$request->input('status'));
         if ($request->filled('severity')) $query->where('severity',$request->input('severity'));
@@ -252,7 +255,7 @@ class ServiceRequestController extends Controller {
     }
 
     private function handles(User $user, ServiceRequest $report): bool {
-        return $user->role === 'it_super_admin' || ($user->role === 'it_admin' && ($user->team ?: 'it') === ($report->team ?: 'it'));
+        return $user->role === 'it_super_admin' || ($user->role === 'it_admin' && ($user->team ?: 'it') === ($report->team ?: 'it') && FunctionalGroups::receives($user, $report));
     }
 
     private function actingName(Request $request): string {

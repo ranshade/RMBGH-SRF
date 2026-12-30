@@ -1,8 +1,9 @@
+import { byLastName } from "@/lib/names";
 import { RowActions } from "@/components/RowActions";
 import React, { useEffect, useMemo, useState } from "react";
 import { Users, UserX, UserCheck, Trash2, Pencil, ShieldCheck, UserPlus, KeyRound } from "lucide-react";
 import { api } from "@/lib/api";
-import { ROLE_LABELS, chatName, roleKey } from "@/lib/format";
+import { FUNCTIONAL_GROUPS, ROLE_LABELS, chatName, roleKey } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -18,6 +19,13 @@ import { ResetPasswordDialog } from "@/components/ResetPasswordDialog";
 import { DeleteUserDialog, EditUserDialog, RoleDialog, SetItAdminDialog } from "@/components/UserDialogs";
 
 
+// Badge colour per staff role, so they are easy to tell apart.
+const ROLE_BADGES = {
+  it_super_admin: "border-violet-200 bg-violet-50 text-violet-700",
+  it_admin: "border-brand/20 bg-brand/10 text-brand",
+  biomed: "border-emerald-200 bg-emerald-50 text-emerald-700",
+};
+
 export function AdminUsers({ notify, currentUser }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -29,7 +37,7 @@ export function AdminUsers({ notify, currentUser }) {
 
   async function load() {
     setLoading(true);
-    try { const r = await api("/admin/users"); setUsers(r.data || []); }
+    try { const r = await api("/admin/users"); setUsers([...(r.data || [])].sort(byLastName)); }
     catch (e) { notify(e.message, "error"); }
     finally { setLoading(false); }
   }
@@ -38,7 +46,7 @@ export function AdminUsers({ notify, currentUser }) {
   /** Throws on failure so dialogs can show the server message inline. */
   async function saveUser(user, patch, successMessage) {
     const r = await api(`/admin/users/${user.id}`, { method: "PATCH", body: JSON.stringify(patch) });
-    setUsers((prev) => prev.map((u) => (u.id === user.id ? r.data : u)));
+    setUsers((prev) => prev.map((u) => (u.id === user.id ? r.data : u)).sort(byLastName));
     notify(successMessage);
   }
   async function toggleActive(user) {
@@ -48,10 +56,16 @@ export function AdminUsers({ notify, currentUser }) {
     catch (e) { notify(e.message, "error"); }
     finally { setSaving(null); }
   }
+  async function setGroup(user, group) {
+    setSaving(user.id);
+    try { await saveUser(user, { functional_group: group }, group ? `${user.name} is now in ${FUNCTIONAL_GROUPS[group]}.` : `${user.name} now receives all requests.`); }
+    catch (e) { notify(e.message, "error"); }
+    finally { setSaving(null); }
+  }
   /** Creates an account; the dialog shows the generated username (and the temporary password for IT staff). */
   async function createUser(payload) {
     const res = await api("/admin/users", { method: "POST", body: JSON.stringify(payload) });
-    setUsers((prev) => [...prev, res.data].sort((a, b) => a.name.localeCompare(b.name)));
+    setUsers((prev) => [...prev, res.data].sort(byLastName));
     notify(`Account created for ${res.data.name}.`);
     return res;
   }
@@ -75,7 +89,9 @@ export function AdminUsers({ notify, currentUser }) {
   }), [users, query, statusFilter, roleFilter]);
   const activeCount = users.filter((u) => u.is_active !== false).length;
   const inactiveCount = users.length - activeCount;
-  const itStaff = users.filter((u) => u.role !== "employee" && u.is_active !== false);
+  // Super Admin first in the support team; everyone else stays in last-name order.
+  const itStaff = users.filter((u) => u.role !== "employee" && u.is_active !== false)
+    .sort((a, b) => (b.role === "it_super_admin") - (a.role === "it_super_admin"));
   const promotable = users.filter((u) => u.role === "employee" && u.is_active !== false);
 
   const columns = [
@@ -109,16 +125,23 @@ export function AdminUsers({ notify, currentUser }) {
       <StatCard label="IT staff" value={itStaff.length} icon={ShieldCheck} tone="emerald" />
     </StatGrid>
 
-    <SectionCard className="mt-5" title="Support team" description="IT and Bio-Med staff who can chat with end users. The chat name is what employees see." contentClassName="p-5">
-      {itStaff.length === 0 ? <EmptyState title="No staff yet" description="Use “Set IT Admin” to promote a registered account." /> :
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{itStaff.map((u) => (
-          <div key={u.id} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
+    {[
+      { key: "it", title: "IT support team", description: "Set a functional group so an IT Admin receives only that group’s service requests; “Not set” receives all.", members: itStaff.filter((u) => roleKey(u) !== "biomed") },
+      { key: "other", title: "Other departments", description: "Bio-Medical staff who can chat with end users. The chat name is what employees see.", members: itStaff.filter((u) => roleKey(u) === "biomed") },
+    ].map((team) => <SectionCard key={team.key} className="mt-5" title={team.title} description={team.description} contentClassName="p-5">
+      {team.members.length === 0 ? <EmptyState title="No staff yet" description="Use “Set IT Admin” to promote a registered account." /> :
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{team.members.map((u) => (
+          <div key={u.id} className={`flex flex-wrap items-center gap-3 rounded-lg border p-3 ${u.role === "it_super_admin" ? "border-slate-300 bg-slate-100" : "border-slate-200"}`}>
             <UserAvatar name={u.name} />
             <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium text-slate-900">{u.name}</div><div className="truncate text-xs text-slate-500">Chat name: {chatName(u.name)}</div></div>
-            <Badge className="shrink-0 border-slate-200 bg-white text-slate-700">{ROLE_LABELS[roleKey(u)]}</Badge>
+            <Badge className={`shrink-0 ${ROLE_BADGES[roleKey(u)] || "border-slate-200 bg-white text-slate-700"}`}>{ROLE_LABELS[roleKey(u)]}</Badge>
+            {roleKey(u) === "it_admin" && <Select value={u.functional_group || "none"} disabled={saving === u.id} onValueChange={(v) => setGroup(u, v === "none" ? null : v)}>
+              <SelectTrigger aria-label={`Functional group of ${u.name}`} className="h-9 w-full cursor-pointer text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="none" className="text-xs">Group not set (receives all)</SelectItem>{Object.entries(FUNCTIONAL_GROUPS).map(([value, label]) => <SelectItem key={value} value={value} className="text-xs">{label}</SelectItem>)}</SelectContent>
+            </Select>}
           </div>
         ))}</div>}
-    </SectionCard>
+    </SectionCard>)}
 
     <SectionCard flush className="mt-5" title="Accounts" description={`Showing ${filtered.length} of ${users.length} accounts. Changes are applied immediately.`}>
       <FilterBar search={query} onSearch={setQuery} placeholder="Search name, username, department…" filters={[

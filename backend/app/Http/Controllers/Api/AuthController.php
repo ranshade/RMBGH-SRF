@@ -78,7 +78,7 @@ class AuthController extends Controller {
     public function me(Request $request) { return response()->json(['user'=>$this->userPayload($request->user())]); }
     /** The account's fields plus the IT Department modules it may open (module => view|edit). */
     private function userPayload($user): array { return $user->only(self::FIELDS) + ['permissions'=>ModulePermission::mapFor($user)]; }
-    public function logout(Request $request) { $request->user()->currentAccessToken()?->delete(); return response()->json(['message'=>'Logged out.']); }
+    public function logout(Request $request) { \Illuminate\Support\Facades\DB::table('users')->where('id', $request->user()->id)->update(['last_seen_at' => null]); $request->user()->currentAccessToken()?->delete(); return response()->json(['message'=>'Logged out.']); }
 
     public function changePassword(Request $request) {
         $data = $request->validate([

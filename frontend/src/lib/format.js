@@ -1,3 +1,16 @@
+// IT functional groups. An IT Admin with no group receives every request.
+export const FUNCTIONAL_GROUPS = {
+  infrastructure: "Infrastructure & Networking",
+  system_development: "System Development & Application Support",
+  administration: "Administration & Documentation",
+  management: "Management (IT Head)",
+};
+// How the categories are listed in New Request. The values must stay the same as CATEGORIES.
+export const CATEGORY_GROUPS = [
+  ["Hardware & Network", ["Hardware Repair", "PC Assistance", "Network/Internet Issues"]],
+  ["System & Accounts", ["System/Application Assistance", "User Account Creation"]],
+  ["Others", ["Borrowed Equipment", "Others (File Transfer/Backup/System development, etc.)"]],
+];
 export const CATEGORIES = [
   "Hardware Repair",
   "Network/Internet Issues",

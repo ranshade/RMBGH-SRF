@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/utils";
 import { isAdmin, isSuperAdmin, timeAgo } from "@/lib/format";
 import { useItEmployees } from "@/lib/itEmployees";
+import { PresencePanel } from "@/components/PresencePanel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const adminNavigation = [
@@ -55,14 +56,14 @@ const typeIcon = { new_request: FilePlus2, message: MessageSquare, status: Refre
 function NavBadge({ count }) {
   if (!count) return null;
   return <span className="flex items-center gap-1.5" aria-label={`${count} pending`}>
-    <span aria-hidden="true" className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75 motion-reduce:hidden" /><span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" /></span>
-    <span aria-hidden="true" className="min-w-5 rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-bold leading-4 text-white tabular-nums">{count > 99 ? "99+" : count}</span>
+    <span aria-hidden="true" className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand opacity-75 motion-reduce:hidden" /><span className="relative inline-flex h-2 w-2 rounded-full bg-brand" /></span>
+    <span aria-hidden="true" className="min-w-5 rounded-full bg-brand px-1.5 py-0.5 text-center text-[10px] font-bold leading-4 text-white tabular-nums">{count > 99 ? "99+" : count}</span>
   </span>;
 }
 
 function NavItem({ item, active, count, onClick }) {
   const Icon = item.icon;
-  return <button onClick={() => onClick(item)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span><NavBadge count={count} />{active && !count && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}</button>;
+  return <button onClick={() => onClick(item)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? "bg-sky-50 text-sky-800" : "text-neutral-700 hover:bg-neutral-100"}`}><Icon size={16} strokeWidth={1.9} /><span className="flex-1">{item.label}</span><NavBadge count={count} /></button>;
 }
 
 /** "IT Inventory": a heading that opens its two pages. It stays open while one of them is the current page. */
@@ -159,7 +160,7 @@ export function Shell({ user, activePage, hiddenPages = [], disabledPages = [], 
     {open && <div className="fixed inset-0 z-20 bg-black/30 lg:hidden" onClick={() => setOpen(false)} />}
     <div className={`min-h-screen transition-[padding] duration-200 ${open ? "lg:pl-72" : ""}`}>
       <header className="sticky top-0 z-10 flex h-[58px] items-center justify-between border-b border-neutral-200 bg-white/95 px-4 backdrop-blur">
-        <div className="flex items-center gap-3"><button onClick={() => setOpen((v) => !v)} aria-label="Toggle sidebar" className="relative rounded-md p-1.5 text-neutral-800 hover:bg-neutral-100"><PanelLeft size={18} />{!open && Object.values(navCounts).some(Boolean) && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-rose-500" />}</button><div className="h-4 w-px bg-neutral-200" /><span className="text-sm font-semibold">{activePage || "Dashboard"}</span></div>
+        <div className="flex items-center gap-3"><button onClick={() => setOpen((v) => !v)} aria-label="Toggle sidebar" className="relative rounded-md p-1.5 text-neutral-800 hover:bg-neutral-100"><PanelLeft size={18} />{!open && Object.values(navCounts).some(Boolean) && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-brand" />}</button><div className="h-4 w-px bg-neutral-200" /><span className="text-sm font-semibold">{activePage || "Dashboard"}</span></div>
         <div className="flex items-center gap-2">
           {headerControl}
           {!headerControl && isSuperAdmin(user) && onActingAs && (
@@ -183,6 +184,7 @@ export function Shell({ user, activePage, hiddenPages = [], disabledPages = [], 
               {soundBlocked && <span className="absolute right-1 top-1 h-2 w-2 animate-pulse rounded-full bg-amber-500" />}
             </button>
           )}
+          {isSuperAdmin(user) && <PresencePanel />}
           <Popover open={notificationsOpen} onOpenChange={(next) => { setNotificationsOpen(next); if (next) onBell?.(); }}>
             <PopoverTrigger aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"} className={cn("relative grid h-9 w-9 place-items-center rounded-lg outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-300", notificationsOpen && "bg-neutral-100")}>
               <Bell size={18} />

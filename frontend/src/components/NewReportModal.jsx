@@ -5,8 +5,8 @@ import { FormField } from "@/components/FormField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CATEGORIES, SEVERITIES, TEAMS, fmtNow } from "@/lib/format";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CATEGORIES, CATEGORY_GROUPS, SEVERITIES, TEAMS, fmtNow } from "@/lib/format";
 import { maxLength, minLength, oneOf, required, useForm } from "@/lib/validation";
 import { prepareImage } from "@/lib/image";
 
@@ -113,7 +113,10 @@ export function NewReportModal({ user, onClose, onSubmit }) {
           <FormField className="mt-5" id="category" label="Category" required error={form.shown("category")}>
             <Select {...form.bindSelect("category")}>
               <SelectTrigger {...form.triggerProps("category")}><SelectValue placeholder="Select a category" /></SelectTrigger>
-              <SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+              <SelectContent>{CATEGORY_GROUPS.map(([heading, items]) => <SelectGroup key={heading}>
+                <SelectLabel>{heading}</SelectLabel>
+                {items.map((c) => <SelectItem key={c} value={c}>{c.startsWith("Others (") ? "Others (file transfer, backup, etc.)" : c}</SelectItem>)}
+              </SelectGroup>)}</SelectContent>
             </Select>
           </FormField>
         )}

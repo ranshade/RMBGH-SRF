@@ -9,7 +9,7 @@ class AdminController extends Controller {
  private const ROLE_LABELS = ['employee'=>'Employee','it_admin'=>'IT Admin','it_super_admin'=>'Super Admin'];
 
  private function shapeUser(User $u): array {
-   return ['id'=>$u->id,'name'=>$u->name,'username'=>$u->username,'email'=>$u->email,'role'=>$u->role,'team'=>$u->team ?: 'it','department'=>$u->department,'is_active'=>(bool)$u->is_active,'has_password'=>!empty($u->password),'must_change_password'=>(bool)$u->must_change_password,'created_at'=>$u->created_at];
+   return ['id'=>$u->id,'name'=>$u->name,'username'=>$u->username,'email'=>$u->email,'role'=>$u->role,'team'=>$u->team ?: 'it','functional_group'=>$u->functional_group,'department'=>$u->department,'is_active'=>(bool)$u->is_active,'has_password'=>!empty($u->password),'must_change_password'=>(bool)$u->must_change_password,'created_at'=>$u->created_at];
  }
  public function users() { return response()->json(['data'=>User::query()->orderBy('name')->get()->map(fn($u)=>$this->shapeUser($u))->values()]); }
 
@@ -53,18 +53,20 @@ class AdminController extends Controller {
      'department'=>['sometimes','required','string','min:2','max:120'],
      'password'=>['sometimes','required','string','min:10','max:200'],
      'is_active'=>['sometimes','required','boolean'],
+     'functional_group'=>['sometimes','nullable',Rule::in(array_keys(\App\Support\FunctionalGroups::LABELS))],
    ],['name.regex'=>'The display name may only contain letters, spaces, periods, apostrophes, or hyphens.']);
    if (in_array(($data['role'] ?? $user->role), ['it_admin','it_super_admin'], true) && !$user->password && empty($data['password'])) return response()->json(['message'=>'Set a password of at least 10 characters when assigning an IT staff role.'],422);
    if (($data['is_active'] ?? true) === false && $user->id === $request->user()->id) abort(422, 'You cannot deactivate your own account.');
    if (isset($data['role']) && $user->role === 'it_super_admin' && $data['role'] !== 'it_super_admin' && User::where('role','it_super_admin')->where('is_active',true)->count() <= 1) abort(422, 'You cannot change the role of the last active Super Admin.');
    if (isset($data['is_active']) && $data['is_active'] === false && $user->role === 'it_super_admin' && User::where('role','it_super_admin')->where('is_active',true)->count() <= 1) abort(422, 'You cannot deactivate the last active Super Admin.');
-   $oldRole = $user->role; $oldName = $user->name;
+   $oldRole = $user->role; $oldName = $user->name; $oldGroup = $user->functional_group;
    $user->update($data);
    if (isset($data['role']) && $data['role'] !== $oldRole) $user->tokens()->delete(); // force re-login with the new permissions
    $subject = $user->username ?? $user->name;
    if (isset($data['role']) && $data['role'] !== $oldRole) ActivityLog::record($request->user(), 'Changed role to '.self::ROLE_LABELS[$data['role']], $subject);
    if (isset($data['name']) && $data['name'] !== $oldName) ActivityLog::record($request->user(), 'Renamed user from '.mb_strimwidth($oldName,0,60,'…'), $subject);
    if (array_key_exists('is_active',$data)) ActivityLog::record($request->user(), $data['is_active'] ? 'Activated user account' : 'Deactivated user account', $subject);
+   if (array_key_exists('functional_group',$data) && $data['functional_group'] !== $oldGroup) ActivityLog::record($request->user(), $data['functional_group'] ? 'Set functional group to '.\App\Support\FunctionalGroups::LABELS[$data['functional_group']] : 'Removed functional group', $subject);
    if (isset($data['department'])) ActivityLog::record($request->user(), 'Updated user department', $subject);
    return response()->json(['data'=>$this->shapeUser($user->fresh())]);
  }

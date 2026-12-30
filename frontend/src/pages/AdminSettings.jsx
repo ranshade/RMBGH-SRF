@@ -1,8 +1,8 @@
 import { StickyBar } from "@/components/StickyBar";
 import React, { useEffect, useState } from "react";
-import { Eye, KeyRound, LayoutGrid, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Eye, Settings } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
-import { SettingsList, SettingsRow, SideNavCard } from "@/components/SettingsList";
+import { SettingsList, SettingsRow } from "@/components/SettingsList";
 import { SectionCard } from "@/components/SectionCard";
 import { SearchInput } from "@/components/FilterBar";
 import { UnderDevelopmentDialog } from "@/components/PageUnderDevelopment";
@@ -16,8 +16,7 @@ import { fmtDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const GROUPS = ["Everyone", "IT staff", "Employees"];
-const TABS = [["pages", "Pages", "Choose which pages users can open."], ["roles", "Role permissions", "Choose who can view or edit each module."], ["portal", "Portal", "Read-only values used by the portal."], ["preferences", "Preferences", "Saved in this browser only."]];
-const TAB_ICONS = { pages: LayoutGrid, roles: KeyRound, portal: ShieldCheck, preferences: SlidersHorizontal };
+const SECTIONS = [["pages", "Pages", "Choose which pages users can open."], ["roles", "Role permissions", "Choose who can view or edit each module."], ["portal", "Portal", "Read-only values used by the portal."], ["preferences", "Preferences", "Saved in this browser only."]];
 const STATES = { live: ["Live", "bg-emerald-500"], development: ["Under development", "bg-amber-500"], hidden: ["Hidden", "bg-slate-400"] };
 const NOTE = { live: "is live again.", development: "is now under development for other users.", hidden: "is now hidden from other users." };
 
@@ -30,7 +29,6 @@ export function AdminSettings({ notify, onPagesChanged }) {
   const [previewAttachments, setPreviewAttachments] = useState(localStorage.getItem("srp_attachment_preview") !== "false");
   const [autoRefresh, setAutoRefresh] = useState(localStorage.getItem("srp_auto_refresh") !== "false");
 
-  const [tab, setTab] = useState("pages");
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -61,17 +59,15 @@ export function AdminSettings({ notify, onPagesChanged }) {
     finally { setBusy(null); }
   }
 
-  const [, title, hint] = TABS.find(([k]) => k === tab);
   const offCount = (pages || []).filter((p) => p.state !== "live").length;
 
   return (
     <div className="page-shell">
       <PageHeader icon={Settings} title="Settings" description="Manage page availability, access, and preferences." />
-      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <SideNavCard title="Sections" description="Pick what to manage" value={tab} onChange={setTab} items={TABS.map(([value, label]) => ({ value, label, icon: TAB_ICONS[value] }))} />
-        <SectionCard title={title} description={hint} contentClassName="space-y-5 p-5 sm:p-6">
+      <div className="mt-5 space-y-5">
+        {SECTIONS.map(([key, title, hint]) => <SectionCard key={key} title={title} description={hint} contentClassName="space-y-5 p-5 sm:p-6">
           {loading ? <p className="text-sm text-slate-500">Loading settings…</p> : <>
-            {tab === "pages" && <>
+            {key === "pages" && <>
               <StickyBar inCard className="-my-2 flex flex-wrap items-center justify-between gap-2 py-2">
                 <SearchInput className="w-full max-w-xs" placeholder="Search pages…" value={query} onChange={setQuery} />
                 <div className="flex gap-2">
@@ -94,17 +90,17 @@ export function AdminSettings({ notify, onPagesChanged }) {
                 </section>
               ); })}
             </>}
-            {tab === "roles" && <RolePermissions notify={notify} />}
-            {tab === "portal" && settings && <SettingsList>
+            {key === "roles" && <RolePermissions notify={notify} />}
+            {key === "portal" && settings && <SettingsList>
               {[["Portal name", settings.portal_name], ["Default request status", settings.default_status], ["Maximum attachment size", `${settings.attachment_max_mb} MB`], ["Allowed attachment types", settings.attachment_types.join(", ")]].map(([k, v]) => <SettingsRow key={k} title={k}><span className="text-sm text-slate-600">{v}</span></SettingsRow>)}
               <SettingsRow title="Available statuses"><div className="flex flex-wrap gap-1.5">{settings.statuses.map((x) => <Badge key={x}>{x}</Badge>)}</div></SettingsRow>
             </SettingsList>}
-            {tab === "preferences" && <SettingsList>
+            {key === "preferences" && <SettingsList>
               <SettingsRow title="Attachment previews" description="Show uploaded screenshots inside the request dialog."><Switch aria-label="Attachment previews" checked={previewAttachments} onCheckedChange={(v) => { setPreviewAttachments(v); localStorage.setItem("srp_attachment_preview", String(v)); }} /></SettingsRow>
               <SettingsRow title="Automatic refresh" description="Requests refresh every 15 seconds and notifications every 5 seconds."><Switch aria-label="Automatic refresh" checked={autoRefresh} onCheckedChange={(v) => { setAutoRefresh(v); localStorage.setItem("srp_auto_refresh", String(v)); }} /></SettingsRow>
             </SettingsList>}
           </>}
-        </SectionCard>
+        </SectionCard>)}
       </div>
       {preview && <UnderDevelopmentDialog onClose={() => setPreview(false)} />}
     </div>

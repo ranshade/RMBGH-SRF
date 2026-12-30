@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from "react";
 import { ReceiptText } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { FormDialog } from "@/components/FormDialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FilterSelect } from "@/components/FilterSelect";
-import { DialogBody, DialogSection, FOOTER_BAR, HEADER_BAR, SCROLL_DIALOG, TitleTile } from "@/components/DialogParts";
+import { DialogSection } from "@/components/DialogParts";
 import { EXPENSE_CLASSES, MONTHS, PPMP_MODES, PROCUREMENT_STATUSES, UNITS, emptyMonths, peso, totalQty } from "@/lib/ppmp";
 import { cn } from "@/lib/utils";
 
@@ -52,15 +51,8 @@ export function PpmpItemDialog({ plan, item, locked, readOnly = false, onClose, 
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent aria-describedby="pi-desc" className={cn(SCROLL_DIALOG, "max-w-3xl")}>
-        <DialogHeader className={HEADER_BAR}>
-          <div className="flex items-center gap-3"><TitleTile icon={ReceiptText} />
-            <div className="min-w-0"><DialogTitle className="leading-tight">{readOnly ? "PPMP item" : editing ? "Edit PPMP item" : "Add PPMP item"}</DialogTitle>
-              <DialogDescription id="pi-desc" className="mt-1">FY {plan.fiscal_year} · {plan.office}{readOnly ? " · View only" : lock ? " · Approved: only progress and remarks can change" : ""}</DialogDescription></div></div>
-        </DialogHeader>
-        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <DialogBody>
+    <FormDialog icon={ReceiptText} title={readOnly ? "PPMP item" : editing ? "Edit PPMP item" : "Add PPMP item"} description={<>FY {plan.fiscal_year} · {plan.office}{readOnly ? " · View only" : lock ? " · Approved: only progress and remarks can change" : ""}</>}
+      size="max-w-4xl" busy={busy} cancelLabel={readOnly ? "Close" : "Cancel"} submitLabel={readOnly ? null : editing ? "Save changes" : "Add to PPMP"} onSubmit={submit} onClose={onClose}>
             {item?.source && item.source !== "manual" && (
               <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900">
                 {item.source === "inventory" ? <>Linked to <b>{(item.inventory_asset_ids || []).length}</b> inventory unit{(item.inventory_asset_ids || []).length === 1 ? "" : "s"} that this purchase replaces.</> : item.source === "item_request" ? <>Covers <b>{(item.item_request_ids || []).length}</b> approved item request{(item.item_request_ids || []).length === 1 ? "" : "s"} from departments.</> : <>Linked to service request <b>{(item.ticket_numbers || []).join(", ")}</b>.</>}
@@ -102,13 +94,6 @@ export function PpmpItemDialog({ plan, item, locked, readOnly = false, onClose, 
               </div>
             </DialogSection>
             {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
-          </DialogBody>
-          <DialogFooter className={cn(FOOTER_BAR, "sm:justify-end")}>
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{readOnly ? "Close" : "Cancel"}</Button>
-            {!readOnly && <Button type="submit" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Add to PPMP"}</Button>}
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    </FormDialog>
   );
 }

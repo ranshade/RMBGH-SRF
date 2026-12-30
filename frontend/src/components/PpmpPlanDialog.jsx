@@ -1,12 +1,9 @@
 import React, { useState } from "react";
-import { ReceiptText } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { BadgeCheck, ReceiptText } from "lucide-react";
+import { FormDialog } from "@/components/FormDialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FilterSelect } from "@/components/FilterSelect";
-import { DialogBody, FOOTER_BAR, HEADER_BAR, SCROLL_DIALOG, TitleTile } from "@/components/DialogParts";
-import { cn } from "@/lib/utils";
 
 const label = "block space-y-1.5 text-sm font-medium text-slate-700";
 
@@ -36,15 +33,8 @@ export function PpmpPlanDialog({ plan, plans, onClose, onSave }) {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent aria-describedby="plan-desc" className={cn(SCROLL_DIALOG, "max-w-lg")}>
-        <DialogHeader className={HEADER_BAR}>
-          <div className="flex items-center gap-3"><TitleTile icon={ReceiptText} />
-            <div className="min-w-0"><DialogTitle className="leading-tight">{editing ? `PPMP details · FY ${plan.fiscal_year}` : "New PPMP"}</DialogTitle>
-              <DialogDescription id="plan-desc" className="mt-1">{editing ? "Who prepared it and the office it is for." : "One plan per fiscal year. You add the items afterwards."}</DialogDescription></div></div>
-        </DialogHeader>
-        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <DialogBody>
+    <FormDialog icon={ReceiptText} title={editing ? `PPMP details · FY ${plan.fiscal_year}` : "New PPMP"} description={editing ? "Who prepared it and the office it is for." : "One plan per fiscal year. You add the items afterwards."}
+      busy={busy} submitLabel={editing ? "Save details" : "Create PPMP"} onSubmit={submit} onClose={onClose}>
             <div className="space-y-3">
               {!editing && <label className={label}>Fiscal year<Input type="number" inputMode="numeric" min={2000} max={2100} value={v.fiscal_year} onChange={set("fiscal_year")} /></label>}
               <label className={label}>Office<Input value={v.office} onChange={set("office")} maxLength={120} /></label>
@@ -59,14 +49,7 @@ export function PpmpPlanDialog({ plan, plans, onClose, onSave }) {
               )}
               {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
             </div>
-          </DialogBody>
-          <DialogFooter className={cn(FOOTER_BAR, "sm:justify-end")}>
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy ? "Saving…" : editing ? "Save details" : "Create PPMP"}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    </FormDialog>
   );
 }
 
@@ -82,15 +65,10 @@ export function PpmpApproveDialog({ plan, onClose, onApprove }) {
     try { await onApprove(name.trim()); onClose(); } catch (err) { setError(err.message); setBusy(false); }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent aria-describedby="appr-desc" className="max-w-md">
-        <DialogHeader><DialogTitle>Approve FY {plan.fiscal_year} PPMP</DialogTitle><DialogDescription id="appr-desc">An approved PPMP is locked. Only the procurement progress of each item can change, unless you reopen it.</DialogDescription></DialogHeader>
-        <form onSubmit={submit} noValidate className="mt-3 space-y-3">
-          <label className={label}>Approved by<Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Full name" /></label>
-          {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
-          <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Approving…" : "Approve"}</Button></div>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormDialog icon={BadgeCheck} title={`Approve FY ${plan.fiscal_year} PPMP`} description="An approved PPMP is locked. Only the procurement progress of each item can change, unless you reopen it."
+      size="max-w-md" busy={busy} submitLabel="Approve" busyLabel="Approving…" onSubmit={submit} onClose={onClose}>
+      <label className={label}>Approved by<Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Full name" /></label>
+      {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
+    </FormDialog>
   );
 }

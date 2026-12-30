@@ -1,5 +1,6 @@
 <?php
 namespace App\Models;
+use App\Support\FunctionalGroups;
 use Illuminate\Database\Eloquent\Model;
 
 class PortalNotification extends Model {
@@ -28,6 +29,8 @@ class PortalNotification extends Model {
         User::where('is_active', true)
             ->where(fn($q) => $q->where('role', 'it_super_admin')->orWhere(fn($w) => $w->where('role', 'it_admin')->where('team', $team)))
             ->when($exceptUserId, fn($q) => $q->where('id', '!=', $exceptUserId))
-            ->pluck('id')->each(fn($id) => static::toUser($id, $subject, $type, $title, $body));
+            ->get()
+            ->filter(fn($u) => !$subject instanceof ServiceRequest || FunctionalGroups::receives($u, $subject))
+            ->each(fn($u) => static::toUser($u->id, $subject, $type, $title, $body));
     }
 }
